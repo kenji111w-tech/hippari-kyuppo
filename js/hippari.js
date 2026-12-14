@@ -1,7 +1,7 @@
 /* ひっぱりキュッポ：画面・操作・記録 */
 (function () {
   'use strict';
-  var S = window.HippariSim, A = window.HippariArt, SND = window.HippariSound, STG = window.HippariStages;
+  var S = window.HippariSim, A = window.HippariArt, SND = window.HippariSound, STG = window.HippariStages, D = window.HippariDungeon;
   var $ = function (id) { return document.getElementById(id); };
   var K = window.KyuppoBrand = window.KyuppoBrand || {};
   function kyuSay(t, o) { try { var k = window.KyuppoBrand; if (k && k.say) k.say(t, o); } catch (e) {} }
@@ -9,7 +9,8 @@
   /* ---------- 記録（hippari. で始まるキーだけ） ---------- */
   var store = {
     get: function (k, d) { try { var v = localStorage.getItem('hippari.' + k); return v == null ? d : JSON.parse(v); } catch (e) { return d; } },
-    set: function (k, v) { try { localStorage.setItem('hippari.' + k, JSON.stringify(v)); } catch (e) {} }
+    set: function (k, v) { try { localStorage.setItem('hippari.' + k, JSON.stringify(v)); } catch (e) {} },
+    del: function (k) { try { localStorage.removeItem('hippari.' + k); } catch (e) {} }
   };
   var settings = Object.assign({ mute: false, tutDone: false }, store.get('settings', {}));
   function saveSettings() { store.set('settings', settings); }
@@ -23,9 +24,13 @@
   function jstDate(now) { return new Date((now == null ? Date.now() : now) + 9 * 3600e3).toISOString().slice(0, 10); }
   function dailySeed(date) { return S.hashStr('hippari-kyuppo-daily-' + date); }
   function dailyRec() { var r = store.get('daily', null); return r && r.date === jstDate() ? r : null; }
+  /* ダンジョン：hippari.dg（{acorns, best:{floor,score}, runs}）・hippari.dg.run（フロアの はじめの 自動セーブ）。
+     エンドレスの hippari.best は 消さずに のこす（表示は しない・持ち主の 決定 ①） */
+  function dgMeta() { var m = store.get('dg', null); m = m && typeof m === 'object' ? m : {}; return { acorns: +m.acorns || 0, best: m.best && m.best.floor ? m.best : { floor: 0, score: 0 }, runs: +m.runs || 0 }; }
+  function dgRun() { var r = store.get('dg.run', null); return r && r.v === 1 && r.seed && r.floor >= 1 && r.hearts > 0 ? r : null; }
 
   /* ---------- 画面 ---------- */
-  var scr = { title: $('scr-title'), select: $('scr-select'), play: $('scr-play'), result: $('scr-result') };
+  var scr = { title: $('scr-title'), select: $('scr-select'), dgn: $('scr-dgn'), play: $('scr-play'), result: $('scr-result'), dres: $('scr-dres') };
   var cur = 'title';
   function show(name) {
     for (var k in scr) scr[k].hidden = k !== name;
@@ -35,6 +40,7 @@
     if (name === 'play') fit();
     if (name === 'title') { fitHero(); refreshTitle(); }
     if (name === 'select') renderSelect();
+    if (name === 'dgn') renderGate();
   }
 
   /* ---------- 音 ---------- */
@@ -52,7 +58,8 @@
 
   /* ---------- タイトル ---------- */
   function refreshTitle() {
-    $('best-num').textContent = best();
+    var dm = dgMeta(), dr = dgRun();
+    $('dg-sub').textContent = dr ? 'つづき B' + dr.floor : dm.best.floor ? 'ベスト B' + dm.best.floor : 'テキを たおして もぐる';
     var r = dailyRec(), b = $('btn-daily');
     if (r && r.done) { b.classList.add('done'); $('daily-sub').textContent = '今日の記録 ' + r.score + 'へや・あしたまた'; }
     else if (r && r.started) { b.classList.add('done'); $('daily-sub').textContent = '今日はもう遊んだよ・あしたまた'; }
@@ -133,6 +140,7 @@
     if (window.__hipSeed) seed = window.__hipSeed >>> 0;
     sim = new S.Sim({ seed: seed, events: events, stage: mode === 'stage' ? STG.room(stageNo - 1) : null });
     hold = null; aim = null; keyAim = null;
+    dgHud(false);
     $('mode-tag').textContent = mode === 'daily' ? '今日の1回 ' + jstDate().slice(5).replace('-', '/') : mode === 'stage' ? '' : 'エンドレス';
     $('warn').className = 'warn';
     $('score-unit').textContent = mode === 'stage' ? '点' : 'へや';
@@ -229,20 +237,31 @@
   }
   var stage = $('stage');
   stage.addEventListener('pointerdown', function (e) {
-    if (!sim || quitOpen || !sim.canShoot()) return;
+    if (!sim || quitOpen) return;
+    if (mode === 'dungeon' && sim.k.moving) { e.preventDefault(); if (!fast) { fast = true; SND.tap(); } return; }   // 飛んでいる 間に タップ＝はやおくり
+    if (!sim.canShoot()) return;
     e.preventDefault();
     var p = world(e);
-    hold = { x: p.x, y: p.y, id: e.pointerId }; keyAim = null;
+    hold = { x: p.x, y: p.y, id: e.pointerId, enemy: mode === 'dungeon' ? sim.enemyAt(p.x, p.y) : null, t0: performance.now(), moved: 0 }; keyAim = null; tip = null;
+    if (hold.enemy) { var h0 = hold; tipTimer = setTimeout(function () { if (hold === h0 && h0.moved < 10) { tip = h0.enemy; aim = null; } }, 400); }
     setAim(0, 0);
     try { stage.setPointerCapture(e.pointerId); } catch (er) {}
   });
   stage.addEventListener('pointermove', function (e) {
-    if (!hold || !sim) return;
+    if (!sim) return;
     var p = world(e);
+    if (!hold) {   // PC：テキに マウスを のせると 説明
+      if (mode === 'dungeon' && e.pointerType === 'mouse') tip = sim.enemyAt(p.x, p.y);
+      return;
+    }
+    hold.moved = Math.max(hold.moved, Math.hypot(p.x - hold.x, p.y - hold.y));
+    if (tip && hold.enemy) return;   // 説明を 出している 間は ねらわない
     setAim(p.x - hold.x, p.y - hold.y);
   });
   function release(e) {
     if (!hold || !sim) return;
+    clearTimeout(tipTimer);
+    if (tip && hold.enemy) { hold = null; aim = null; tip = null; guideKey = ''; return; }   // 長おしの 説明だけ（打たない）
     var a = aim; hold = null; aim = null; guideKey = '';
     if (e && e.type === 'pointercancel') return;
     var f = a && S.fromPull(a.px, a.py);
@@ -268,11 +287,13 @@
 
   /* ---------- HUD ---------- */
   var hudKey = '';
+  var fast = false, tip = null, tipTimer = 0;
   function progText() {
     return sim.progress().map(function (p) { return p.k === 'flag' ? (p.v ? '旗✓' : '旗') : (p.k === 'star' ? '★' : 'まと') + p.v + '/' + p.n; }).join(' ');
   }
   function updateHud(force) {
     if (!sim) return;
+    if (mode === 'dungeon') { dgUpdateHud(force); return; }
     var sc = mode === 'stage' ? sim.score : sim.rooms;
     var no = mode === 'stage' ? stageNo : sim.room, left = sim.left(), prog = progText();
     var key = sc + '|' + no + '|' + left + '|' + prog + '|' + sim.shotStars;
@@ -302,9 +323,10 @@
     if (cur === 'play' && sim) {
       if (quitOpen) { drawPlay(); return; }   // たしかめ中は とまる
       acc += dt;
-      var n = 0;
-      while (acc >= STEP && n < 14) { sim.step(STEP); acc -= STEP; n++; }
+      var n = 0, per = mode === 'dungeon' && fast && sim.k.moving ? 2 : 1;   // はやおくり：同じ きざみを 2回ずつ（結果は かわらない）
+      while (acc >= STEP && n < 14) { for (var j = 0; j < per; j++) sim.step(STEP); acc -= STEP; n++; }
       if (n >= 14) acc = 0;
+      if (!sim.k.moving) fast = false;
       drawPlay();
       updateHud();
     } else if (cur === 'title') drawHero(ts / 1000);
@@ -312,7 +334,7 @@
   function drawPlay() {
     var k = view.s * view.dpr;
     cx.setTransform(k, 0, 0, k, 0, 0);
-    sim.render(cx, { aim: aim && sim.canShoot() ? aim : null });
+    sim.render(cx, { aim: aim && sim.canShoot() && !tip ? aim : null, tip: tip, fast: fast });
   }
   function snapshot() {
     aim = null; drawPlay();
@@ -373,7 +395,7 @@
   var TUT = [
     { t: 'ひっぱって、はなす', p: 'へやの どこかを押して、指を うしろへ ずらすと ゴムがのびます。はなすと 反対へ ぽーん。長く ひっぱるほど 強い（MAX まで）。' },
     { t: 'はね返って ★をとる', p: 'かべや箱で はね返ります。点線は 最初に ぶつかる所まで。1回で ★を2つ以上とると コンボ！ 何回か はねると すぐ止まり、そこから次を打ちます。' },
-    { t: 'お題を 打てる数で', p: '★・まと・旗など お題を 打てる数の うちにクリア。黒い あなに落ちると スタート台へ もどります。エンドレスは へやが つづきます。' }
+    { t: 'お題を 打てる数で', p: '★・まと・旗など お題を 打てる数の うちにクリア。黒い あなに落ちると スタート台へ もどります。ダンジョンは テキを たおして 地下へ もぐります。' }
   ];
   var tutStep = 0, tutThen = null, tutT0 = 0, tutRaf = 0;
   function openTutorial(then) {
@@ -386,7 +408,7 @@
     $('tut').hidden = true; cancelAnimationFrame(tutRaf);
     settings.tutDone = true; saveSettings();
     var f = tutThen; tutThen = null;
-    if (go) { if (f === 'select') show('select'); else start(f || 'normal'); }
+    if (go) { if (f === 'select') show('select'); else if (f === 'dgn') show('dgn'); else start(f || 'normal'); }
   }
   function renderTut() {
     var s = TUT[tutStep];
@@ -507,7 +529,7 @@
   }
 
   /* ---------- ボタン ---------- */
-  $('btn-start').onclick = function () { if (!settings.tutDone) openTutorial('normal'); else start('normal'); };
+  $('btn-dungeon').onclick = function () { if (!settings.tutDone) openTutorial('dgn'); else { SND.tap(); show('dgn'); } };
   $('btn-stage').onclick = function () { if (!settings.tutDone) openTutorial('select'); else show('select'); };
   $('btn-sel-back').onclick = function () { show('title'); };
   $('btn-select').onclick = function () { show('select'); };
@@ -538,6 +560,7 @@
     $('quit-text').textContent = kind === 'redo'
       ? (mode === 'stage' ? 'ステージ' + stageNo + 'を さいしょから やり直すよ（クリアにも 失敗にも ならない）'
         : 'ここまでの ' + sim.rooms + 'へや で おわって、あたらしい エンドレスを はじめるよ')
+      : mode === 'dungeon' ? 'ここで おわる？ ここまでの どんぐり（' + sim.acornTotal() + 'こ）は もちかえれるよ'
       : mode === 'stage' ? 'ステージえらびに もどるよ（クリアには ならない）'
       : mode === 'daily' ? '今日の1回は これで おしまい（' + sim.rooms + 'へや で 記録）。タイトルに もどるよ'
       : 'ここまでの ' + sim.rooms + 'へや で おわって タイトルに もどるよ';
@@ -557,6 +580,7 @@
     closeQuit();
     if (!sim || sim.over) return;
     if (askKind === 'redo') { doRedo(); return; }
+    if (mode === 'dungeon') { sim.over = 'quit'; clearTimeout(endTimer); finishDungeon('quit'); return; }
     sim.over = 'quit'; clearTimeout(endTimer);
     var m = mode;
     finish('quit', true);
@@ -576,10 +600,174 @@
   window.addEventListener('keydown', function (e) { if (quitOpen && e.key === 'Escape') { e.preventDefault(); closeQuit(); } });
   document.addEventListener('visibilitychange', function () { last = 0; });
 
+  /* ---------- ダンジョン（v3・まとまり 1） ---------- */
+  function heartSVG(full, lost) {
+    return '<svg viewBox="0 0 24 22"' + (lost ? ' class="lost"' : '') + '><path d="M12 20.5 C4 15 1.5 11 1.5 7 C1.5 3.8 4 1.5 7 1.5 C9.2 1.5 11 2.8 12 4.5 C13 2.8 14.8 1.5 17 1.5 C20 1.5 22.5 3.8 22.5 7 C22.5 11 20 15 12 20.5Z" fill="' + (full ? '#F0604F' : lost ? '#F7C9C2' : '#fff') + '" stroke="#3A2A1E" stroke-width="2" stroke-linejoin="round"/>' + (full ? '<ellipse cx="7" cy="6.5" rx="2.4" ry="1.5" fill="rgba(255,255,255,.65)" transform="rotate(-30 7 6.5)"/>' : '') + '</svg>';
+  }
+  var dgPrevHearts = 0, runT0 = 0, runMs = 0;
+  function dgHud(on) {
+    $('scr-play').classList.toggle('dg', on);
+    $('dg-floor').hidden = !on; $('dg-hearts').hidden = !on; $('dg-bar').hidden = !on;
+    document.querySelector('.hud-score').hidden = on; $('goalbar').hidden = on;
+    $('dg-veil').hidden = true;
+  }
+  function dgUpdateHud(force) {
+    var s = sim, left = s.alive().length;
+    var key = s.floor + '|' + s.hearts + '|' + left + '|' + s.acornTotal() + '|' + s.turns;
+    if (!force && key === hudKey) return;
+    hudKey = key;
+    $('dg-floor').textContent = 'B' + s.floor;
+    var h = '', mx = Math.max(s.heartsMax, s.hearts);
+    for (var i = 0; i < mx; i++) h += heartSVG(i < s.hearts, i >= s.hearts && i < dgPrevHearts);
+    $('dg-hearts').innerHTML = h; $('dg-hearts').setAttribute('aria-label', 'ハート ' + s.hearts + '/' + mx);
+    dgPrevHearts = s.hearts;
+    $('dg-left').textContent = left; $('dg-acorn').textContent = s.acornTotal(); $('dg-turn').textContent = s.turns; $('dg-cap').textContent = s.pwCap;
+  }
+  var dgEvents = {
+    shoot: function (p) { SND.shoot(p); },
+    wall: function (imp) { SND.wall(imp); },
+    pad: function () { SND.pad(); },
+    brk: function () { SND.brk(); },
+    hit: function () { SND.target(); },
+    kill: function () { SND.star(2); },
+    acorn: function () { SND.sw(); },
+    fall: function () { SND.fall(); showWarn('おちた！ ハート −1', 1100); },
+    hurt: function () { SND.undo(); try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {} },
+    enemyTurn: function (r) { if (r.attacks && !r.hits) showWarn('よけた！', 800, 'good'); },
+    allDown: function (f) { SND.room(); showWarn('ぜんぶ たおした！', 1000, 'good'); },
+    floorClear: function (f) {
+      SND.best();
+      var s = sim;
+      $('dg-veil-tag').textContent = 'B' + f + ' クリア';
+      $('dg-veil-title').textContent = f >= D.FLOORS ? 'さいごの フロアを クリア！' : 'ぜんぶ たおした！';
+      $('dg-veil-gain').innerHTML = '<span>どんぐり<b>' + s.acornTotal() + '</b></span><span>ハート<b>' + s.hearts + '</b></span><span>ターン<b>' + s.turn + '</b></span>';
+      $('btn-dg-next').textContent = f >= D.FLOORS ? 'けっかへ' : 'B' + (f + 1) + ' へ すすむ';
+      $('dg-veil').hidden = false;
+      $('btn-dg-next').focus();
+    },
+    newFloor: function (f) { hudKey = ''; saveRun(); showWarn('B' + f, 1100, 'info'); },
+    over: function (why) {
+      SND.over();
+      endTimer = setTimeout(function () { finishDungeon(why); }, why === 'win' ? 300 : 1000);
+    }
+  };
+  function saveRun() {
+    if (!sim || mode !== 'dungeon' || sim.over) return;
+    var d = sim.saveData(); d.ms = runMs + (performance.now() - runT0);
+    store.set('dg.run', d);
+  }
+  function startDungeon(save) {
+    clearTimeout(endTimer);
+    mode = 'dungeon'; stageNo = 0;
+    var seed = save ? save.seed : (((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0) || 7);
+    if (!save && window.__hipSeed) seed = window.__hipSeed >>> 0;
+    var o = save ? Object.assign({}, save) : { seed: seed, floor: 1 };
+    o.events = dgEvents;
+    sim = new D.DSim(o);
+    runT0 = performance.now(); runMs = save && save.ms ? save.ms : 0;
+    hold = null; aim = null; keyAim = null; fast = false; tip = null;
+    dgHud(true);
+    $('mode-tag').textContent = 'ダンジョン';
+    $('warn').className = 'warn';
+    $('btn-redo').hidden = true;   // ダンジョンでは 出さない（ローグライト）
+    dgPrevHearts = sim.hearts;
+    show('play');
+    hudKey = ''; updateHud(true);
+    saveRun();
+    if (!save) { var m = dgMeta(); m.runs++; store.set('dg', m); }
+    showWarn(save ? 'つづきから B' + sim.floor : 'B1：テキを ぜんぶ たおそう', 1500, 'info');
+    if (!save && sim.floor === 1) kyuSay('かべで はね返るほど 強くなるよ！', { ms: 2400 });
+    window.__hipStartedAt = performance.now();
+  }
+  function dgNext() {
+    if (!sim || mode !== 'dungeon' || !sim.cleared || sim.over) return;
+    $('dg-veil').hidden = true;
+    if (!sim.nextFloor()) return;   // B30 の あと：おわり（'win'）
+    hold = null; aim = null; fast = false; tip = null;
+    updateHud(true);
+  }
+  function finishDungeon(why) {
+    if (!sim || mode !== 'dungeon') return;
+    clearTimeout(endTimer);
+    if (!sim.over) sim.over = why;
+    var s = sim, m = dgMeta(), got = s.acornTotal(), sc = s.runScore();
+    var reached = s.floor, nb = reached > m.best.floor || (reached === m.best.floor && sc > m.best.score);
+    m.acorns += got;
+    if (nb) m.best = { floor: reached, score: sc };
+    store.set('dg', m);
+    store.del('dg.run');
+    lastResult = { mode: 'dungeon', why: why, floor: reached, score: sc, kills: s.kills, turns: s.turns, acorns: Object.assign({}, s.acorns), got: got, total: m.acorns,
+      newBest: nb && reached > 1, hearts: s.hearts, ms: runMs + (performance.now() - runT0), date: jstDate() };
+    renderDres();
+    show('dres');
+    if (lastResult.newBest) setTimeout(function () { SND.best(); }, 450);
+  }
+  function renderDres() {
+    var r = lastResult, rk = D.rankOf(r.floor), sec = Math.round(r.ms / 1000);
+    $('dres-reason').textContent = r.why === 'win' ? 'B' + r.floor + ' まで クリア！' : r.why === 'quit' ? 'B' + r.floor + ' で おわりに した' : 'B' + r.floor + ' で ハートが なくなった';
+    $('dres-reason').classList.toggle('good', r.why === 'win');
+    var n = $('dres-num'); n.innerHTML = '<span class="b">B</span>' + r.floor;
+    n.style.animation = 'none'; void n.offsetWidth; n.style.animation = '';
+    $('dres-grade').innerHTML = '<b>' + rk[0] + '</b><span>' + rk[1] + '</span>';
+    $('dres-newbest').hidden = !r.newBest;
+    $('dres-stats').innerHTML = '<div><b>' + r.kills + '</b><span>たおした</span></div><div><b>' + r.turns + '</b><span>ターン</span></div><div><b>' + r.score + '</b><span>スコア</span></div><div><b>' + Math.floor(sec / 60) + ':' + ('0' + sec % 60).slice(-2) + '</b><span>じかん</span></div>';
+    $('dres-loot').innerHTML = '<div class="row"><i class="acorn-ic"></i><span class="big">+' + r.got + '<small>どんぐり</small></span><span class="tot">もちもの<b>' + r.total + '</b></span></div>' +
+      '<div class="split"><span>テキ<b>' + r.acorns.enemy + '</b></span><span>フロア<b>' + r.acorns.floor + '</b></span><span>われる箱<b>' + r.acorns.box + '</b></span></div>' +
+      '<div class="note">どんぐりで「ちから」や きせかえを 解放できるように なるよ（つぎの 版）</div>';
+  }
+  /* 入口 */
+  var gateRaf = 0;
+  function renderGate() {
+    var m = dgMeta(), r = dgRun();
+    $('dgn-acorns').innerHTML = '<i class="acorn-ic"></i>' + m.acorns;
+    $('dgn-best').innerHTML = m.best.floor ? 'ベスト<b>B' + m.best.floor + '</b>（' + D.rankOf(m.best.floor)[0] + '）' : 'まだ もぐって いない';
+    $('btn-dgn-cont').hidden = !r;
+    if (r) $('dgn-cont-sub').textContent = 'B' + r.floor + ' の はじめから・ハート ' + r.hearts;
+    $('btn-dgn-new').classList.toggle('primary', !r);
+    $('dgn-new-sub').textContent = r ? 'B1 から（いまの つづきは きえる）' : 'B1 から・ハート ' + D.HEARTS;
+    cancelAnimationFrame(gateRaf); gateRaf = requestAnimationFrame(drawGate);
+  }
+  function drawGate(ts) {
+    if (cur !== 'dgn') return;
+    gateRaf = requestAnimationFrame(drawGate);
+    var c = $('dgn-cv'), box = c.parentNode, w = box.clientWidth, h = box.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (!w || !h) return;
+    if (c.width !== Math.round(w * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    var g = c.getContext('2d'), t = ts / 1000;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, w, h);
+    var bx = 18, by = 6, bw = w - 36, bh = h - 12;
+    g.fillStyle = '#D9C4A0'; g.strokeStyle = A.INK; g.lineWidth = 3;
+    g.beginPath(); if (g.roundRect) g.roundRect(bx, by, bw, bh, 16); else g.rect(bx, by, bw, bh); g.fill();
+    g.save(); g.clip();
+    for (var y = by + 4, row = 0; y < by + bh; y += 40, row++) for (var x = bx + 4 - (row % 2) * 30; x < bx + bw; x += 60) { g.fillStyle = (row + x) % 3 ? '#EBDDC2' : '#E4D3B4'; g.beginPath(); if (g.roundRect) g.roundRect(x, y, 56, 36, 6); else g.rect(x, y, 56, 36); g.fill(); }
+    g.restore();
+    g.beginPath(); if (g.roundRect) g.roundRect(bx, by, bw, bh, 16); else g.rect(bx, by, bw, bh);
+    g.lineWidth = 8; g.strokeStyle = '#C98A4B'; g.stroke(); g.lineWidth = 2.5; g.strokeStyle = A.INK; g.stroke();
+    var cy = by + bh * 0.55, s = Math.min(1.4, bh / 120);
+    [['pomu', 0.16], ['toge', 0.82], ['fuwa', 0.66]].forEach(function (q, i) {
+      g.save(); g.translate(bx + bw * q[1], cy + (i === 2 ? -bh * 0.25 : 0) + Math.sin(t * 2 + i) * 3); g.scale(s, s); D.drawEnemyIcon(g, q[0], 0, 0); g.restore();
+    });
+    var ph = (t % 2.4) / 2.4, kx = bx + bw * (0.44 + 0.05 * Math.sin(ph * Math.PI * 2)), ky = cy + bh * 0.12 - Math.abs(Math.sin(ph * Math.PI * 2)) * bh * 0.12;
+    A.kyuppo(g, kx, ky, 18 * s, { face: 'pull', rot: Math.sin(t * 3) * 0.2 });
+  }
+  $('btn-dgn-back').onclick = function () { show('title'); };
+  $('btn-dgn-new').onclick = function () { SND.tap(); startDungeon(null); };
+  $('btn-dgn-cont').onclick = function () { var r = dgRun(); SND.tap(); startDungeon(r); };
+  $('btn-dg-next').onclick = function () { SND.tap(); dgNext(); };
+  $('btn-dres-retry').onclick = function () { startDungeon(null); };
+  $('btn-dres-gate').onclick = function () { show('dgn'); };
+  $('btn-dres-title').onclick = function () { show('title'); };
+  window.addEventListener('keydown', function (e) {
+    if (cur !== 'play' || mode !== 'dungeon' || !sim || quitOpen) return;
+    if ((e.key === 'f' || e.key === 'F') && sim.k.moving) fast = true;
+    else if (e.key === 'Enter' && !$('dg-veil').hidden) { e.preventDefault(); dgNext(); }
+  });
+  document.addEventListener('visibilitychange', function () { if (document.hidden && mode === 'dungeon' && cur === 'play' && sim && !sim.over) { var d = store.get('dg.run', null); if (d && d.floor === sim.floor) { d.ms = runMs + (performance.now() - runT0); store.set('dg.run', d); } } });
+
   /* ---------- キット（?tutorial=1） ---------- */
   function tutorialFromKit() {
     if (cur !== 'title') show('title');
-    openTutorial('normal');
+    openTutorial('dgn');
     kyuSay('まずは遊び方だよ。3つだけ！', { pos: 'top' });
   }
   K.onTutorial = tutorialFromKit;
@@ -592,7 +780,8 @@
     sim: function () { return sim; }, screen: function () { return cur; }, start: start, finish: finish,
     stars: starsMap, totalStars: totalStars, unlocked: unlocked, result: function () { return lastResult; },
     jstDate: jstDate, dailySeed: dailySeed, best: best, makeCard: function () { return makeCard(); }, rankOf: rankOf,
-    aim: function () { return aim; }, view: function () { return view.s; }
+    aim: function () { return aim; }, view: function () { return view.s; },
+    startDungeon: startDungeon, finishDungeon: finishDungeon, dgMeta: dgMeta, dgRun: dgRun, nextFloor: dgNext, fast: function () { return fast; }, tip: function () { return tip; }
   };
 
   show('title');

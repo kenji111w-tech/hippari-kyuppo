@@ -354,7 +354,7 @@
   };
   /* ガイド：最初に ぶつかる所まで＋はね返る向き */
   Sim.prototype.clone = function () {
-    var c = Object.create(Sim.prototype);
+    var c = Object.create(Object.getPrototypeOf(this));   // ダンジョンの DSim も そのまま
     for (var key in this) if (Object.prototype.hasOwnProperty.call(this, key)) c[key] = this[key];
     c.k = Object.assign({}, this.k);
     c.rects = this.rects.map(function (r) { return Object.assign({}, r); });
@@ -395,9 +395,12 @@
     o = o || {};
     var t = this.t, k = this.k, i;
     // ゆか
-    g.fillStyle = '#FFF8E6'; g.fillRect(0, 0, W, H);
-    g.fillStyle = 'rgba(201,138,75,.13)';
-    for (var yy = M + 20; yy < H; yy += 40) for (var xx = M + 20 + ((yy / 40) % 2 ? 20 : 0); xx < W; xx += 40) { g.beginPath(); g.arc(xx, yy, 2.2, 0, 7); g.fill(); }
+    if (o.floor) o.floor(g);   // ダンジョン：石だたみ
+    else {
+      g.fillStyle = '#FFF8E6'; g.fillRect(0, 0, W, H);
+      g.fillStyle = 'rgba(201,138,75,.13)';
+      for (var yy = M + 20; yy < H; yy += 40) for (var xx = M + 20 + ((yy / 40) % 2 ? 20 : 0); xx < W; xx += 40) { g.beginPath(); g.arc(xx, yy, 2.2, 0, 7); g.fill(); }
+    }
     // かぜ
     this.fans.forEach(function (f) {
       g.fillStyle = 'rgba(110,200,230,.16)'; g.fillRect(f.x, f.y, f.w, f.h);
@@ -488,6 +491,7 @@
     // かべ（木のわく）
     g.fillStyle = WOOD; g.fillRect(0, 0, W, M); g.fillRect(0, H - M, W, M); g.fillRect(0, 0, M, H); g.fillRect(W - M, 0, M, H);
     g.strokeStyle = INK; g.lineWidth = 2.5; g.strokeRect(M, M, W - 2 * M, H - 2 * M); g.strokeRect(1.25, 1.25, W - 2.5, H - 2.5);
+    if (o.mid) o.mid(g);       // ダンジョン：テキ・はんい・どんぐり（キュッポの 下）
     // ねらい（ゴム・ガイド）
     var aim = o.aim;
     if (aim && !k.moving && !k.fall) {
@@ -533,8 +537,8 @@
   };
 
   window.HippariSim = {
-    Sim: Sim, W: W, H: H, M: M, R: R, PULL_MIN: PULL_MIN, PULL_MAX: PULL_MAX, VMIN: VMIN, VMAX: VMAX, STOP_V: STOP_V,
+    Sim: Sim, hitRect: hitRect, inFan: inFan, W: W, H: H, M: M, R: R, PULL_MIN: PULL_MIN, PULL_MAX: PULL_MAX, VMIN: VMIN, VMAX: VMAX, STOP_V: STOP_V,
     rng: rng, hashStr: hashStr, fromPull: fromPull, speedOf: speedOf, genRoom: genRoom, roomShots: roomShots, roomHoles: roomHoles,
-    LATE_T: LATE_T, HARD_T: HARD_T, SLOW_V: SLOW_V, VCAP: VCAP, BREAK_V: BREAK_V, PAD_V: PAD_V
+    LATE_T: LATE_T, HARD_T: HARD_T, E_WALL: E_WALL, E_TARGET: E_TARGET, BREAK_KEEP: BREAK_KEEP, HOLE_IN: HOLE_IN, SLOW_V: SLOW_V, VCAP: VCAP, BREAK_V: BREAK_V, PAD_V: PAD_V
   };
 })();

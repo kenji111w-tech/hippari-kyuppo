@@ -92,8 +92,8 @@ with sync_playwright() as p:
     ok(not errs, 'ページのエラー 0 件', errs)
 
     print('[ひっぱって 飛ばす]')
-    pg.click('#btn-start'); pg.wait_for_timeout(200)
-    ok(screen(pg) == 'play', '「エンドレス」でゲーム開始')
+    pg.evaluate('__hip.start("normal")'); pg.wait_for_timeout(200)   # v3：エンドレスの ボタンは ない（中身は のこす）
+    ok(screen(pg) == 'play', 'エンドレスでゲーム開始（__hip.start）')
     pg.wait_for_timeout(300)
     ok(pg.evaluate("document.querySelector('.kyb-stamp').classList.contains('kyb-hide')"), 'ゲーム中は右下の刻印を隠す')
     # でたらめな へやの 箱・★に じゃまされないように（へやの 形は たねで 毎回 ちがう）
@@ -219,7 +219,7 @@ with sync_playwright() as p:
     pg.evaluate("localStorage.setItem('hippari.best','12')")
     pg.click('#btn-sound')
     pg.reload(); pg.wait_for_timeout(500)
-    ok(pg.inner_text('#best-num') == '12', '開き直しても 自己ベストが出る')
+    ok(pg.evaluate("localStorage.getItem('hippari.best')") == '12' and '12' not in pg.inner_text('#scr-title'), '開き直しても エンドレスの 自己ベストは のこる（v3：表示は しない）')
     ok(pg.inner_text('#btn-sound') == '音 オン' and pg.evaluate("JSON.parse(localStorage.getItem('hippari.settings')).mute") is False, '音のオンオフが保存される')
     pg.evaluate('__hip.start("normal")'); pg.wait_for_timeout(100)
     pg.evaluate('__hip.finish("quit")'); pg.wait_for_timeout(200)
@@ -333,10 +333,10 @@ with sync_playwright() as p:
 
     print('[遊び方]')
     ctx, pg, errs = open_page(b, seen=False)
-    pg.click('#btn-start'); pg.wait_for_timeout(200)
+    pg.click('#btn-dungeon'); pg.wait_for_timeout(200)
     ok(pg.is_visible('#tut'), 'はじめて遊ぶときは 遊び方（3ステップ）が出る')
     for i in range(3): pg.click('#tut-next'); pg.wait_for_timeout(150)
-    ok(screen(pg) == 'play' and not pg.is_visible('#tut'), '3ステップのあと ゲームが始まる')
+    ok(screen(pg) == 'dgn' and not pg.is_visible('#tut'), '3ステップのあと ダンジョンの 入口へ')
     ok(not errs, 'エラー 0', errs)
     ctx.close()
     for kit in ('local', 'off'):
@@ -351,7 +351,7 @@ with sync_playwright() as p:
     print('[キットが読めないとき]')
     ctx, pg, errs = open_page(b, kit='off')
     ok(pg.locator('.kyb-bar,.kyb-stamp').count() == 0, '帯・刻印は出ない')
-    pg.click('#btn-start'); pg.wait_for_timeout(150)
+    pg.evaluate('__hip.start("normal")'); pg.wait_for_timeout(150)
     pg.evaluate('(()=>{const s=__hip.sim(); s.holes=[];})()')
     pull(pg, 180, 300, 20, 60); pg.wait_for_timeout(300)
     ok(screen(pg) == 'play' and simv(pg, 's.shots') == 1, 'キットなしでも 遊べる')
@@ -368,7 +368,7 @@ with sync_playwright() as p:
         pg.wait_for_timeout(500)
         bad = pg.evaluate(STAMP_JS)
         ok(not bad, tag + ' タイトル：刻印がボタンに重ならない', bad)
-        for bid in ('#btn-stage', '#btn-start', '#btn-daily'):
+        for bid in ('#btn-stage', '#btn-dungeon', '#btn-daily'):
             bb = pg.locator(bid).bounding_box()
             ok(bb and bb['y'] + bb['height'] <= h, tag + ' ' + bid + ' が最初の画面に入る', bb)
         pg.click('#btn-stage'); pg.wait_for_timeout(200)
@@ -382,7 +382,7 @@ with sync_playwright() as p:
         gb = pg.locator('#goalbar').bounding_box(); cvb = pg.locator('#cv').bounding_box()
         ok(pg.is_visible('#goalbar') and cvb['y'] >= gb['y'] + gb['height'] - 1 and cvb['y'] + cvb['height'] <= h + 0.5 and cvb['x'] >= -0.5 and cvb['x'] + cvb['width'] <= w + 0.5, tag + ' ステージ：お題の帯と へやが画面に収まる', [gb, cvb])
         ok(pg.evaluate("document.getElementById('goalbar').scrollWidth <= document.getElementById('goalbar').clientWidth + 1"), tag + ' お題の帯が はみ出さない')
-        hb = pg.evaluate("[...document.querySelectorAll('.hud > *')].map(e=>{const r=e.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom];})")
+        hb = pg.evaluate("[...document.querySelectorAll('.hud > *')].filter(e=>e.getClientRects().length).map(e=>{const r=e.getBoundingClientRect(); return [r.left, r.right, r.top, r.bottom];})")
         ok(all(hb[i][1] <= hb[i + 1][0] + 0.5 for i in range(len(hb) - 1)) and hb[-1][1] <= w + 0.5 and pg.evaluate("[...document.querySelectorAll('.hud .iconbtn')].every(b=>b.scrollWidth<=b.clientWidth+1)"), tag + ' 上の列（やめる・やり直す・点・音）が 重ならず 画面に入る', hb)
         ok(pg.evaluate("document.querySelector('.kyb-stamp').classList.contains('kyb-hide')"), tag + ' ゲーム中は刻印を隠す')
         pg.evaluate('__hip.finish("shots")')

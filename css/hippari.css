@@ -216,3 +216,46 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .quit-modal .sheet { border-radius: 20px; max-width: 340px; padding: 18px; }
 .quit-modal p { text-align: center; font-size: 15px; }
 .quit-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }
+
+/* ---------- v3：ダンジョン（まとまり 1・モックアップ shots/mock/dungeon.html） ---------- */
+.dg .stage { background: #6B4E3A; background-image: radial-gradient(rgba(0,0,0,.18) 1.5px, transparent 1.6px); background-size: 14px 14px; }
+.dg .mode-tag { color: #F1E6CC; }
+.floor-tag { font-family: var(--kyu-num); font-weight: 800; font-size: 22px; background: var(--o-ink); color: #fff; border-radius: 10px; padding: 3px 9px 2px; line-height: 1.1; letter-spacing: .02em; white-space: nowrap; }
+.hearts { flex: 1; display: flex; gap: 2px; align-items: center; justify-content: center; min-width: 0; }
+.hearts svg { width: 24px; height: 22px; flex: 0 1 24px; }
+.hearts svg.lost { animation: heart-lost .5s ease-out; }
+@keyframes heart-lost { 0% { transform: scale(1.5); } 100% { transform: scale(1); } }
+.dbar { display: flex; align-items: center; gap: 12px; padding: 5px 10px; background: #FFF7D6; border-bottom: 2px solid var(--grout); font-weight: 800; font-size: 14px; white-space: nowrap; color: #4A5672; }
+.dbar b { font-family: var(--kyu-num); font-size: 19px; color: var(--o-ink); margin-left: 3px; }
+.dbar .acorn { display: inline-flex; align-items: center; gap: 2px; }
+.dbar .dg-pw { margin-left: auto; font-size: 12px; }
+.dbar .dg-pw b { font-size: 16px; }
+.acorn-ic { display: inline-block; width: 17px; height: 17px; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M4 9 Q4 18 10 19 Q16 18 16 9Z' fill='%23C98A4B' stroke='%233A2A1E' stroke-width='1.6'/%3E%3Cpath d='M2.5 9.5 Q3 4 10 4 Q17 4 17.5 9.5Z' fill='%237A4A26' stroke='%233A2A1E' stroke-width='1.6'/%3E%3Cpath d='M10 4 L10.8 1.5' stroke='%233A2A1E' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; vertical-align: -2px; }
+.dg-veil { position: absolute; inset: 0; background: rgba(42,30,24,.72); display: flex; flex-direction: column; justify-content: center; align-items: stretch; padding: 0 28px 40px; gap: 12px; z-index: 3; }
+.dg-veil h2 { margin: 0; color: #fff; text-align: center; font-size: 26px; letter-spacing: .06em; }
+.dg-veil .clr { text-align: center; }
+.dg-veil .clr span { display: inline-block; font-family: var(--kyu-num); background: #1E9E55; color: #fff; border-radius: 999px; padding: 3px 14px; font-weight: 900; font-size: 17px; box-shadow: 0 3px 0 #13703b; letter-spacing: .06em; }
+.dg-gain { display: flex; justify-content: center; gap: 14px; color: #FFF3D6; font-weight: 800; font-size: 15px; flex-wrap: wrap; }
+.dg-gain b { font-family: var(--kyu-num); font-size: 20px; color: #FFD43B; margin-left: 3px; }
+.dg-veil-note { margin: 0; text-align: center; color: #D9CBB8; font-size: 13px; font-weight: 700; }
+.dg-veil .btn { min-height: 62px; font-size: 21px; }
+/* 入口 */
+.dg-hero { height: clamp(140px, 26vh, 240px); margin: 0 -18px; }
+.dg-hero canvas { display: block; width: 100%; height: 100%; }
+.dg-acorns { display: inline-flex; align-items: center; gap: 3px; font-family: var(--kyu-num); font-weight: 800; font-size: 19px; min-width: 64px; justify-content: flex-end; }
+.dg-best { text-align: center; font-size: 15px; font-weight: 800; color: #4A5672; }
+.dg-best b { font-family: var(--kyu-num); font-size: 26px; color: var(--o-ink); margin: 0 3px; }
+/* 結果 */
+#scr-dres { gap: 10px; justify-content: center; }
+#dres-num .b { font-size: .52em; margin-right: 2px; color: #8E5A2B; }
+.loot { background: #fff; border: 2px solid var(--o-ink); border-radius: 18px; padding: 12px 14px; box-shadow: 0 4px 0 var(--o-ink); display: flex; flex-direction: column; gap: 8px; }
+.loot .row { display: flex; align-items: center; gap: 10px; }
+.loot .row .acorn-ic { width: 34px; height: 34px; }
+.loot .big { font-family: var(--kyu-num); font-size: 34px; font-weight: 800; color: var(--o-ink); line-height: 1; }
+.loot .big small { font-size: 16px; color: #4A5672; margin-left: 4px; font-family: var(--kyu-font); }
+.loot .tot { margin-left: auto; text-align: right; font-size: 12px; font-weight: 800; color: #4A5672; line-height: 1.3; }
+.loot .tot b { display: block; font-family: var(--kyu-num); font-size: 22px; color: var(--o-ink); }
+.loot .split { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; font-weight: 800; color: #4A5672; }
+.loot .split b { font-family: var(--kyu-num); color: var(--o-ink); font-size: 14px; margin-left: 2px; }
+.loot .note { font-size: 12px; font-weight: 700; color: #8E5A2B; border-top: 2px dashed var(--grout); padding-top: 7px; }
+@media (max-width: 359px) { .floor-tag { font-size: 18px; padding: 3px 6px 2px; } .hearts svg { width: 20px; height: 18px; } .dbar { gap: 8px; font-size: 13px; } .dbar .dg-pw { display: none; } }

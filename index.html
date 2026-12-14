@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>ひっぱりキュッポ</title>
-<meta name="description" content="キュッポを うしろへ ひっぱって はなすと ぽーん。かべや箱で はね返りながら ★を集め、まとに当て、旗をめざす 1画面の パズル。お題つき65ステージと、へやが つづくエンドレス。">
+<meta name="description" content="キュッポを うしろへ ひっぱって はなすと ぽーん。かべや箱で はね返りながら ★を集め、まとに当て、旗をめざす 1画面の パズル。お題つき100ステージと、テキを たおして もぐる ダンジョン。">
 <meta name="theme-color" content="#FFF3D6">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
@@ -28,7 +28,7 @@
   <div class="ready-actions">
     <button class="btn primary stage-btn" id="btn-stage"><span class="d-main">ステージ</span><small id="stage-sub">★ 0 / 90</small></button>
     <div class="mode-row">
-      <button class="btn daily" id="btn-start"><span class="d-main">エンドレス</span><small>ベスト <b id="best-num">0</b> へや</small></button>
+      <button class="btn daily dg-btn" id="btn-dungeon"><span class="d-main">ダンジョン</span><small id="dg-sub">テキを たおして もぐる</small></button>
       <button class="btn daily" id="btn-daily"><span class="d-main">今日の1回</span><small id="daily-sub">日替わり・1日1回</small></button>
     </div>
   </div>
@@ -50,12 +50,31 @@
   <p class="sel-note">クリアで つぎが あそべる。<br>打てる数が 多く のこるほど ★がふえる。</p>
 </section>
 
+<!-- ダンジョンの 入口 -->
+<section class="screen wrap dg-gate" id="scr-dgn" hidden>
+  <div class="sel-head">
+    <button class="iconbtn" id="btn-dgn-back" aria-label="タイトルへ">もどる</button>
+    <h2>ダンジョン</h2>
+    <div class="dg-acorns" id="dgn-acorns" aria-label="どんぐり"></div>
+  </div>
+  <div class="dg-hero" aria-hidden="true"><canvas id="dgn-cv"></canvas></div>
+  <p class="lead">かべで はね返るほど つよくなる 体当たり！<br>テキを ぜんぶ たおして 地下へ もぐろう。</p>
+  <div class="dg-best" id="dgn-best"></div>
+  <div class="ready-actions">
+    <button class="btn primary" id="btn-dgn-cont" hidden><span class="d-main">つづきから</span><small id="dgn-cont-sub"></small></button>
+    <button class="btn primary" id="btn-dgn-new"><span class="d-main">はじめる</span><small id="dgn-new-sub">B1 から</small></button>
+  </div>
+  <p class="sel-note">数字が 赤い テキは つぎに こうげき。赤い しまもようの 外で 止まろう。<br>フロアの はじめで 自動セーブ（とじても つづきから）。</p>
+</section>
+
 <!-- ゲーム中 -->
 <section class="screen play" id="scr-play" data-kyuppo-play hidden>
   <div class="hud">
     <button class="iconbtn quitbtn" id="btn-quit" aria-label="やめる">✕ やめる</button>
     <button class="iconbtn redobtn" id="btn-redo" aria-label="やり直す">↻ やり直す</button>
     <div class="hud-score"><b id="score">0</b><span id="score-unit">点</span><span id="combo"></span></div>
+    <span class="floor-tag" id="dg-floor" hidden>B1</span>
+    <div class="hearts" id="dg-hearts" hidden></div>
     <button class="iconbtn" id="btn-sound2" aria-label="音のオンオフ">音</button>
   </div>
   <div class="goalbar" id="goalbar">
@@ -64,10 +83,23 @@
     <b class="g-prog" id="goal-prog">0/1</b>
     <span class="g-left">のこり <b id="goal-left">3</b></span>
   </div>
+  <div class="dbar" id="dg-bar" hidden>
+    <span>テキ<b id="dg-left">0</b></span>
+    <span class="acorn"><i class="acorn-ic" aria-hidden="true"></i><b id="dg-acorn">0</b></span>
+    <span>ターン<b id="dg-turn">0</b></span>
+    <span class="dg-pw">パワー上限<b id="dg-cap">5</b></span>
+  </div>
   <div class="stage" id="stage">
     <canvas id="cv" aria-label="へや。押したまま うしろへ ずらして はなすと キュッポが飛びます"></canvas>
     <div class="warn" id="warn" aria-live="polite"></div>
     <div class="mode-tag" id="mode-tag"></div>
+    <div class="dg-veil" id="dg-veil" hidden>
+      <div class="clr"><span id="dg-veil-tag">B1 クリア</span></div>
+      <h2 id="dg-veil-title">ぜんぶ たおした！</h2>
+      <div class="dg-gain" id="dg-veil-gain"></div>
+      <p class="dg-veil-note">「ちから」えらびは つぎの 版で 入るよ</p>
+      <button class="btn primary" id="btn-dg-next">つぎの フロアへ</button>
+    </div>
   </div>
 </section>
 
@@ -89,6 +121,21 @@
     <button class="btn small" id="btn-title">タイトルへ</button>
     <button class="btn small" id="btn-select" hidden>ステージえらび</button>
   </div>
+</section>
+
+<!-- ダンジョンの 結果 -->
+<section class="screen wrap" id="scr-dres" hidden>
+  <div class="res-score">
+    <div class="modetag">ダンジョン</div>
+    <div class="res-reason" id="dres-reason"></div>
+    <div class="num" id="dres-num"><span class="b">B</span>1</div>
+    <div class="grade" id="dres-grade"></div>
+    <div class="newbest" id="dres-newbest" hidden>自己ベスト更新</div>
+  </div>
+  <div class="res-stats" id="dres-stats"></div>
+  <div class="loot" id="dres-loot"></div>
+  <div class="again"><button class="btn primary" id="btn-dres-retry">もう一回</button></div>
+  <div class="sub-actions"><button class="btn small" id="btn-dres-gate">ダンジョンの 入口</button><button class="btn small" id="btn-dres-title">タイトルへ</button></div>
 </section>
 
 <!-- やめる？ -->
@@ -122,6 +169,7 @@
 <script src="js/sim.js"></script>
 <script src="js/stages.js"></script>
 <script src="js/stages2.js"></script>
+<script src="js/dungeon.js"></script>
 <script src="js/hippari.js"></script>
 <script src="https://kenji111w-tech.github.io/kit/kyuppo-brand.js" defer></script>
 </body>
