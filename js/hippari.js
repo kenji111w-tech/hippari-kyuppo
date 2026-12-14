@@ -28,6 +28,13 @@
      エンドレスの hippari.best は 消さずに のこす（表示は しない・持ち主の 決定 ①） */
   function dgMeta() { var m = store.get('dg', null); m = m && typeof m === 'object' ? m : {}; return { acorns: +m.acorns || 0, best: m.best && m.best.floor ? m.best : { floor: 0, score: 0 }, runs: +m.runs || 0 }; }
   function dgRun() { var r = store.get('dg.run', null); return r && r.v === 1 && r.seed && r.floor >= 1 && r.hearts > 0 ? r : null; }
+  /* 今日のダンジョン（まとまり 5）：日本時間の 日付の たね・1日1回（はじめた 時点で 今日の分）・とじても つづきから（今日の うち）。
+     hippari.dg.daily＝今日の 記録 {date, started, done, floor, score}・hippari.dg.drun＝フロアの はじめの 自動セーブ。
+     いまの「今日の1回」（エンドレス）の hippari.daily は さわらない */
+  function dgDailySeed(date) { return S.hashStr('hippari-kyuppo-dungeon-' + date); }
+  function dgDailyRec() { var r = store.get('dg.daily', null); return r && r.date === jstDate() ? r : null; }
+  function dgDailyRun() { var r = store.get('dg.drun', null); return r && r.v === 1 && r.daily && r.date === jstDate() && r.seed && r.floor >= 1 && r.hearts > 0 ? r : null; }
+  var UNLOCKS = [30, 80, 150];   // ちからの 解放の ねだん（spec 6.2・解放 そのものは のちの 版）
 
   /* ---------- 画面 ---------- */
   var scr = { title: $('scr-title'), select: $('scr-select'), dgn: $('scr-dgn'), play: $('scr-play'), result: $('scr-result'), dres: $('scr-dres') };
@@ -61,10 +68,11 @@
   function refreshTitle() {
     var dm = dgMeta(), dr = dgRun();
     $('dg-sub').textContent = dr ? 'つづき B' + dr.floor : dm.best.floor ? 'ベスト B' + dm.best.floor : 'テキを たおして もぐる';
-    var r = dailyRec(), b = $('btn-daily');
-    if (r && r.done) { b.classList.add('done'); $('daily-sub').textContent = '今日の記録 ' + r.score + 'へや・あしたまた'; }
-    else if (r && r.started) { b.classList.add('done'); $('daily-sub').textContent = '今日はもう遊んだよ・あしたまた'; }
-    else { b.classList.remove('done'); $('daily-sub').textContent = '日替わり・1日1回'; }
+    var r = dgDailyRec(), run = dgDailyRun(), b = $('btn-daily');
+    if (r && r.done) { b.classList.add('done'); $('daily-sub').textContent = '今日の記録 B' + r.floor + '・' + r.score + '点'; }
+    else if (run) { b.classList.remove('done'); $('daily-sub').textContent = 'つづき B' + run.floor; }
+    else if (r && r.started) { b.classList.add('done'); $('daily-sub').textContent = '今日は もう 遊んだよ・あしたまた'; }
+    else { b.classList.remove('done'); $('daily-sub').textContent = 'まだ・みんな 同じ へや・1日1回'; }
     $('stage-sub').textContent = '★ ' + totalStars() + ' / ' + STG.COUNT * 3 + '　つぎは ' + nextStage();
   }
 
@@ -409,7 +417,7 @@
     $('tut').hidden = true; cancelAnimationFrame(tutRaf);
     settings.tutDone = true; saveSettings();
     var f = tutThen; tutThen = null;
-    if (go) { if (f === 'select') show('select'); else if (f === 'dgn') show('dgn'); else start(f || 'normal'); }
+    if (go) { if (f === 'select') show('select'); else if (f === 'dgn') show('dgn'); else if (f === 'dgdaily') startDungeon(null, true); else start(f || 'normal'); }
   }
   function renderTut() {
     var s = TUT[tutStep];
@@ -508,16 +516,45 @@
     g.fillStyle = '#4A5672'; g.font = '700 22px sans-serif'; g.fillText('KYUPPO WORKS', 178, H - 66);
     return c;
   }
+  /* ダンジョンの 結果の 画像（720×960） */
+  function makeDgCard() {
+    var r = lastResult, W = 720, H = 960, c = document.createElement('canvas'), NUMF = '"DIN Alternate","Bahnschrift","Roboto Condensed",sans-serif';
+    c.width = W; c.height = H;
+    var g = c.getContext('2d'), rr2 = function (x, y, w, h, q) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, q); else g.rect(x, y, w, h); };
+    g.fillStyle = '#E9DCC0'; g.fillRect(0, 0, W, H);
+    for (var y = 0, row = 0; y < H; y += 60, row++) for (var x = -(row % 2) * 45; x < W; x += 90) { g.fillStyle = (row + x / 90) % 3 ? '#F1E6CC' : '#EADBBC'; rr2(x + 3, y + 3, 84, 54, 9); g.fill(); }
+    if (r.snap) { try { var sw = 290, sh = sw * r.snap.height / r.snap.width; g.save(); rr2(W - sw - 36, H - sh - 150, sw, sh, 16); g.clip(); g.drawImage(r.snap, W - sw - 36, H - sh - 150, sw, sh); g.restore(); g.strokeStyle = '#2A2A3A'; g.lineWidth = 4; rr2(W - sw - 36, H - sh - 150, sw, sh, 16); g.stroke(); } catch (e) {} }
+    g.textAlign = 'left'; g.textBaseline = 'alphabetic'; g.fillStyle = '#2A2A3A';
+    g.font = '900 60px ' + JP; g.fillText('ひっぱりキュッポ', 48, 112);
+    g.fillStyle = r.daily ? '#1F6FB2' : '#3A2A1E'; rr2(48, 136, r.daily ? 380 : 230, 48, 24); g.fill();
+    g.fillStyle = '#fff'; g.font = '800 28px ' + JP; g.fillText((r.daily ? '今日のダンジョン ' : 'ダンジョン ') + r.date.replace(/-/g, '/').slice(r.daily ? 5 : 0), 66, 170);
+    g.fillStyle = '#2A2A3A'; g.font = '800 170px ' + NUMF; g.fillText('B' + r.floor, 40, 340);
+    var rk = D.rankOf(r.floor);
+    g.fillStyle = '#fff'; g.strokeStyle = '#2A2A3A'; g.lineWidth = 4; rr2(48, 372, 300, 92, 20); g.fill(); g.stroke();
+    g.fillStyle = '#2A2A3A'; g.font = '900 64px sans-serif'; g.fillText(rk[0], 70, 441); g.font = '800 28px ' + JP; g.fillText(rk[1], 132, 432);
+    g.fillStyle = '#4A5672'; g.font = '800 28px ' + JP;
+    g.fillText('スコア ' + r.score, 52, 520);
+    g.fillText('たおした ' + r.kills + (r.bosses ? '（ボス ' + r.bosses + '）' : ''), 52, 562);
+    g.fillText('ターン ' + r.turns, 52, 604);
+    D.acornAt(g, 70, 642, 2.2); g.fillStyle = '#8E5A2B'; g.font = '900 30px ' + JP; g.fillText('+' + r.got + ' どんぐり', 100, 655);
+    var pk = (r.picks || []).slice(0, 8);
+    pk.forEach(function (id, i) { g.save(); g.translate(52 + (i % 4) * 70, 690 + Math.floor(i / 4) * 70); g.scale(60 / 86, 60 / 86); rr2(0, 0, 86, 86, 16); g.clip(); D.drawPowerIcon(g, id); g.restore(); g.strokeStyle = '#2A2A3A'; g.lineWidth = 3; rr2(52 + (i % 4) * 70, 690 + Math.floor(i / 4) * 70, 60, 60, 11); g.stroke(); });
+    try { if (kyuImg.complete && kyuImg.naturalWidth) g.drawImage(kyuImg, 44, H - 140, 100, 100); } catch (e) {}
+    g.fillStyle = '#2A2A3A'; g.font = '900 32px ' + JP; g.fillText('キュッポ工房', 156, H - 82);
+    g.fillStyle = '#4A5672'; g.font = '700 21px sans-serif'; g.fillText('KYUPPO WORKS', 158, H - 50);
+    return c;
+  }
   function saveImage() {
     if (!lastResult) return;
-    var c = makeCard(), name = 'hippari-kyuppo-' + lastResult.date + '-' + lastResult.score + '.png';
+    var dg = lastResult.mode === 'dungeon';
+    var c = dg ? makeDgCard() : makeCard(), name = 'hippari-kyuppo-' + (dg ? (lastResult.daily ? 'daily-dungeon-' : 'dungeon-') + lastResult.date + '-B' + lastResult.floor : lastResult.date + '-' + lastResult.score) + '.png';
     window.__hipCard = c;
     c.toBlob(function (blob) {
       if (!blob) return;
       var file = null;
       try { file = new File([blob], name, { type: 'image/png' }); } catch (e) {}
       if (file && navigator.canShare && navigator.share && navigator.canShare({ files: [file] })) {
-        navigator.share({ files: [file], title: 'ひっぱりキュッポ', text: 'ひっぱりキュッポ ' + lastResult.score + (lastResult.mode === 'stage' ? '点' : 'へや') }).catch(function (e) {
+        navigator.share({ files: [file], title: 'ひっぱりキュッポ', text: 'ひっぱりキュッポ ' + (dg ? (lastResult.daily ? '今日のダンジョン ' : 'ダンジョン ') + 'B' + lastResult.floor : lastResult.score + (lastResult.mode === 'stage' ? '点' : 'へや')) }).catch(function (e) {
           if (e && e.name !== 'AbortError') download(blob, name);
         });
       } else download(blob, name);
@@ -534,10 +571,11 @@
   $('btn-stage').onclick = function () { if (!settings.tutDone) openTutorial('select'); else show('select'); };
   $('btn-sel-back').onclick = function () { show('title'); };
   $('btn-select').onclick = function () { show('select'); };
-  $('btn-daily').onclick = function () {
-    var r = dailyRec();
-    if (r && r.started) { kyuSay(r.done ? '今日の1回は ' + r.score + 'へや！ またあした' : '今日の1回は もう遊んだよ。またあした'); return; }
-    if (!settings.tutDone) openTutorial('daily'); else start('daily');
+  $('btn-daily').onclick = function () {   // 今日のダンジョン
+    var r = dgDailyRec(), run = dgDailyRun();
+    if (run) { SND.tap(); startDungeon(run, true); return; }
+    if (r && r.started) { kyuSay(r.done ? '今日のダンジョンは B' + r.floor + '！ またあした' : '今日のダンジョンは もう 遊んだよ。またあした'); return; }
+    if (!settings.tutDone) openTutorial('dgdaily'); else { SND.tap(); startDungeon(null, true); }
   };
   $('btn-howto').onclick = function () { openTutorial(null); };
   $('btn-retry').onclick = function () {
@@ -561,6 +599,7 @@
     $('quit-text').textContent = kind === 'redo'
       ? (mode === 'stage' ? 'ステージ' + stageNo + 'を さいしょから やり直すよ（クリアにも 失敗にも ならない）'
         : 'ここまでの ' + sim.rooms + 'へや で おわって、あたらしい エンドレスを はじめるよ')
+      : mode === 'dungeon' && dgDaily ? '今日のダンジョンは これで おしまい。どんぐりは 半分（' + dailyAcorns(sim.acornTotal()) + 'こ）もちかえれるよ'
       : mode === 'dungeon' ? 'ここで おわる？ ここまでの どんぐり（' + sim.acornTotal() + 'こ）は もちかえれるよ'
       : mode === 'stage' ? 'ステージえらびに もどるよ（クリアには ならない）'
       : mode === 'daily' ? '今日の1回は これで おしまい（' + sim.rooms + 'へや で 記録）。タイトルに もどるよ'
@@ -803,23 +842,29 @@
       endTimer = setTimeout(function () { finishDungeon(why); }, why === 'win' ? 300 : 1000);
     }
   };
+  var dgDaily = false, dgDate = '';
+  function runKey() { return dgDaily ? 'dg.drun' : 'dg.run'; }
+  function dailyAcorns(n) { return Math.max(5, Math.floor(n / 2)); }   // 今日のダンジョンは どんぐり 半分・最低 5
   function saveRun() {
     if (!sim || mode !== 'dungeon' || sim.over) return;
     var d = sim.saveData(); d.ms = runMs + (performance.now() - runT0);
-    store.set('dg.run', d);
+    if (dgDaily) { d.daily = true; d.date = dgDate; }
+    store.set(runKey(), d);
   }
-  function startDungeon(save) {
+  function startDungeon(save, daily) {
     clearTimeout(endTimer);
     mode = 'dungeon'; stageNo = 0;
-    var seed = save ? save.seed : (((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0) || 7);
-    if (!save && window.__hipSeed) seed = window.__hipSeed >>> 0;
+    dgDaily = !!(daily || (save && save.daily)); dgDate = save && save.date || jstDate();
+    var seed = save ? save.seed : dgDaily ? dgDailySeed(dgDate) : (((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0) || 7);
+    if (!save && !dgDaily && window.__hipSeed) seed = window.__hipSeed >>> 0;
+    if (dgDaily && !save) store.set('dg.daily', { date: dgDate, started: true, done: false, floor: 1, score: 0 });   // はじめた 時点で 今日の分
     var o = save ? Object.assign({}, save) : { seed: seed, floor: 1 };
     o.events = dgEvents;
     sim = new D.DSim(o);
     runT0 = performance.now(); runMs = save && save.ms ? save.ms : 0;
     hold = null; aim = null; keyAim = null; fast = false; tip = null;
     dgHud(true);
-    $('mode-tag').textContent = 'ダンジョン';
+    $('mode-tag').textContent = dgDaily ? '今日のダンジョン ' + dgDate.slice(5).replace('-', '/') : 'ダンジョン';
     $('warn').className = 'warn';
     $('btn-redo').hidden = true;   // ダンジョンでは 出さない（ローグライト）
     dgPrevHearts = sim.hearts;
@@ -843,31 +888,44 @@
     if (!sim || mode !== 'dungeon') return;
     clearTimeout(endTimer);
     if (!sim.over) sim.over = why;
-    var s = sim, m = dgMeta(), got = s.acornTotal(), sc = s.runScore();
-    var reached = s.floor, nb = reached > m.best.floor || (reached === m.best.floor && sc > m.best.score);
+    var s = sim, m = dgMeta(), full = s.acornTotal(), got = dgDaily ? dailyAcorns(full) : full, sc = s.runScore();
+    var reached = s.floor, nb = !dgDaily && (reached > m.best.floor || (reached === m.best.floor && sc > m.best.score));   // ベストは ふつうの ダンジョン だけ
     m.acorns += got;
     if (nb) m.best = { floor: reached, score: sc };
     store.set('dg', m);
-    store.del('dg.run');
-    lastResult = { mode: 'dungeon', why: why, floor: reached, score: sc, kills: s.kills, bosses: s.bosses, turns: s.turns, acorns: Object.assign({}, s.acorns), got: got, total: m.acorns,
-      newBest: nb && reached > 1, hearts: s.hearts, pows: Object.assign({}, s.pows), picks: s.picks.slice(), ms: runMs + (performance.now() - runT0), date: jstDate() };
+    store.del(runKey());
+    if (dgDaily) store.set('dg.daily', { date: dgDate, started: true, done: true, floor: reached, score: sc, why: why });
+    lastResult = { mode: 'dungeon', daily: dgDaily, why: why, floor: reached, score: sc, kills: s.kills, bosses: s.bosses, turns: s.turns, acorns: Object.assign({}, s.acorns), got: got, full: full, total: m.acorns,
+      newBest: nb && reached > 1, hearts: s.hearts, pows: Object.assign({}, s.pows), picks: s.picks.slice(), ms: runMs + (performance.now() - runT0), date: dgDaily ? dgDate : jstDate() };
+    try { lastResult.snap = snapshot(); } catch (e) { lastResult.snap = null; }
     renderDres();
     show('dres');
     if (lastResult.newBest) setTimeout(function () { SND.best(); }, 450);
   }
   function renderDres() {
     var r = lastResult, rk = D.rankOf(r.floor), sec = Math.round(r.ms / 1000);
+    $('dres-mode').textContent = r.daily ? '今日のダンジョン（' + r.date.slice(5).replace('-', '/') + '）' : 'ダンジョン';
+    $('dres-mode').classList.toggle('daily', !!r.daily);
+    $('btn-dres-retry').textContent = r.daily ? 'ダンジョンで もう一回' : 'もう一回';
     $('dres-reason').textContent = r.why === 'win' ? 'B' + r.floor + ' まで クリア！' : r.why === 'quit' ? 'B' + r.floor + ' で おわりに した' : 'B' + r.floor + ' で ハートが なくなった';
     $('dres-reason').classList.toggle('good', r.why === 'win');
     var n = $('dres-num'); n.innerHTML = '<span class="b">B</span>' + r.floor;
     n.style.animation = 'none'; void n.offsetWidth; n.style.animation = '';
     $('dres-grade').innerHTML = '<b>' + rk[0] + '</b><span>' + rk[1] + '</span>';
     $('dres-newbest').hidden = !r.newBest;
-    $('dres-stats').innerHTML = '<div><b>' + r.kills + '</b><span>' + (r.bosses ? 'たおした（ボス' + r.bosses + '）' : 'たおした') + '</span></div><div><b>' + r.turns + '</b><span>ターン</span></div><div><b>' + r.score + '</b><span>スコア</span></div><div><b>' + Math.floor(sec / 60) + ':' + ('0' + sec % 60).slice(-2) + '</b><span>じかん</span></div>';
+    $('dres-stats').innerHTML = '<div><b>' + r.kills + '</b><span>たおした</span></div><div><b>' + (r.bosses || 0) + '</b><span>ボス</span></div><div><b>' + r.score + '</b><span>スコア</span></div><div><b>' + Math.floor(sec / 60) + ':' + ('0' + sec % 60).slice(-2) + '</b><span>じかん</span></div>';
     $('dres-loot').innerHTML = '<div class="row"><i class="acorn-ic"></i><span class="big">+' + r.got + '<small>どんぐり</small></span><span class="tot">もちもの<b>' + r.total + '</b></span></div>' +
       '<div class="split"><span>テキ<b>' + r.acorns.enemy + '</b></span><span>フロア<b>' + r.acorns.floor + '</b></span><span>われる箱<b>' + r.acorns.box + '</b></span>' + (r.acorns.boss ? '<span>ボス<b>' + r.acorns.boss + '</b></span>' : '') + (r.acorns.chest ? '<span>たからばこ<b>' + r.acorns.chest + '</b></span>' : '') + '</div>' +
       (r.picks && r.picks.length ? '<div class="dres-pows"><span>ちから</span>' + r.picks.map(function (id) { var P = D.POWERS[id]; return '<i class="' + P.rar + '" title="' + P.name + '">' + P.ic + (r.pows[id] > 1 ? '<sub>' + r.pows[id] + '</sub>' : '') + '</i>'; }).join('') + '</div>' : '') +
-      '<div class="note">どんぐりで「ちから」や きせかえを 解放できるように なるよ（つぎの 版）</div>';
+      (r.daily ? '<div class="half">今日のダンジョンは どんぐり 半分（' + r.full + ' → ' + r.got + '）</div>' : '') + unlockGauge(r) +
+      '<div class="note">どんぐりで「ちから」や きせかえを 解放（キュッポの へやは つぎの 版）</div>';
+  }
+  /* つぎの 解放 まで の ゲージ（30／80／150 どんぐり）。この ランで 線を こえたら「解放できる！」 */
+  function unlockGauge(r) {
+    var tot = r.total, nx = UNLOCKS.filter(function (t) { return t > tot; })[0], crossed = UNLOCKS.some(function (t) { return t > tot - r.got && t <= tot; });
+    var pct = nx ? Math.round(100 * tot / nx) : 100;
+    return '<div class="gauge"><span>' + (nx ? 'つぎの 解放' : '解放') + '</span><div class="bar" role="progressbar" aria-valuenow="' + tot + '" aria-valuemax="' + (nx || tot) + '"><i style="width:' + pct + '%"></i></div><b>' + (nx ? tot + '/' + nx : tot) + '</b></div>' +
+      (crossed ? '<div><span class="unlock">解放できる！</span></div>' : '');
   }
   /* 入口 */
   var gateRaf = 0;
@@ -908,7 +966,8 @@
   $('btn-dgn-new').onclick = function () { SND.tap(); startDungeon(null); };
   $('btn-dgn-cont').onclick = function () { var r = dgRun(); SND.tap(); startDungeon(r); };
   $('btn-dg-next').onclick = function () { SND.tap(); dgNext(); };
-  $('btn-dres-retry').onclick = function () { startDungeon(null); };
+  $('btn-dres-retry').onclick = function () { startDungeon(null); };   // 今日のダンジョンの あとも ふつうの ダンジョン
+  $('btn-dres-save').onclick = saveImage;
   $('btn-dres-gate').onclick = function () { show('dgn'); };
   $('btn-dres-title').onclick = function () { show('title'); };
   window.addEventListener('keydown', function (e) {
@@ -921,7 +980,7 @@
     else if (veil && cardList.length && (e.key === 'r' || e.key === 'R')) { e.preventDefault(); rerollCards(); }
     else if (e.key === 'Enter' && veil) { e.preventDefault(); dgNext(); }
   });
-  document.addEventListener('visibilitychange', function () { if (document.hidden && mode === 'dungeon' && cur === 'play' && sim && !sim.over) { var d = store.get('dg.run', null); if (d && d.floor === sim.floor) { d.ms = runMs + (performance.now() - runT0); store.set('dg.run', d); } } });
+  document.addEventListener('visibilitychange', function () { if (document.hidden && mode === 'dungeon' && cur === 'play' && sim && !sim.over) { var d = store.get(runKey(), null); if (d && d.floor === sim.floor) { d.ms = runMs + (performance.now() - runT0); store.set(runKey(), d); } } });
 
   /* ---------- キット（?tutorial=1） ---------- */
   function tutorialFromKit() {
@@ -940,7 +999,7 @@
     stars: starsMap, totalStars: totalStars, unlocked: unlocked, result: function () { return lastResult; },
     jstDate: jstDate, dailySeed: dailySeed, best: best, makeCard: function () { return makeCard(); }, rankOf: rankOf,
     aim: function () { return aim; }, view: function () { return view.s; },
-    startDungeon: startDungeon, finishDungeon: finishDungeon, dgMeta: dgMeta, dgRun: dgRun, nextFloor: dgNext, cards: function () { return cardList.slice(); }, pickCard: pickCard, listOpen: function () { return listOpen; }, fast: function () { return fast; }, tip: function () { return tip; }
+    startDungeon: startDungeon, finishDungeon: finishDungeon, dgMeta: dgMeta, dgRun: dgRun, dgDailySeed: dgDailySeed, dgDailyRec: dgDailyRec, dgDailyRun: dgDailyRun, daily: function () { return dgDaily; }, makeDgCard: function () { return makeDgCard(); }, nextFloor: dgNext, cards: function () { return cardList.slice(); }, pickCard: pickCard, listOpen: function () { return listOpen; }, fast: function () { return fast; }, tip: function () { return tip; }
   };
 
   show('title');

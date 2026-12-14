@@ -29,7 +29,7 @@
     <button class="btn primary stage-btn" id="btn-stage"><span class="d-main">ステージ</span><small id="stage-sub">★ 0 / 90</small></button>
     <div class="mode-row">
       <button class="btn daily dg-btn" id="btn-dungeon"><span class="d-main">ダンジョン</span><small id="dg-sub">テキを たおして もぐる</small></button>
-      <button class="btn daily" id="btn-daily"><span class="d-main">今日の1回</span><small id="daily-sub">日替わり・1日1回</small></button>
+      <button class="btn daily" id="btn-daily"><span class="d-main">今日のダンジョン</span><small id="daily-sub">まだ・1日1回</small></button>
     </div>
   </div>
   <div class="sub-actions">
@@ -133,7 +133,7 @@
 <!-- ダンジョンの 結果 -->
 <section class="screen wrap" id="scr-dres" hidden>
   <div class="res-score">
-    <div class="modetag">ダンジョン</div>
+    <div class="modetag" id="dres-mode">ダンジョン</div>
     <div class="res-reason" id="dres-reason"></div>
     <div class="num" id="dres-num"><span class="b">B</span>1</div>
     <div class="grade" id="dres-grade"></div>
@@ -142,7 +142,7 @@
   <div class="res-stats" id="dres-stats"></div>
   <div class="loot" id="dres-loot"></div>
   <div class="again"><button class="btn primary" id="btn-dres-retry">もう一回</button></div>
-  <div class="sub-actions"><button class="btn small" id="btn-dres-gate">ダンジョンの 入口</button><button class="btn small" id="btn-dres-title">タイトルへ</button></div>
+  <div class="sub-actions dres-subs"><button class="btn small" id="btn-dres-save">結果を画像で保存</button><button class="btn small" id="btn-dres-gate">ダンジョンの 入口</button><button class="btn small" id="btn-dres-title">タイトルへ</button></div>
 </section>
 
 <!-- やめる？ -->

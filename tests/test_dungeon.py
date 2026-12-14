@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ひっぱりキュッポ ダンジョン（v3・まとまり 1）の 確かめ（Playwright・chromium）。
 使い方: python3 tests/test_dungeon.py   （サーバーは自分で立てる。キットは手元の kenji111w-tech.github.io/kit を使う）
-写真: shots/dgn-c1-room.png・dgn-c1-clear.png・dgn-c1-result.png・dgn-c2-enemies.png・dgn-c2-tip.png・dgn-c2-room.png・dgn-c3-cards.png・dgn-c3-bar.png・dgn-c3-list.png・dgn-c4-intro.png・dgn-c4-boss.png・dgn-c4-down.png・dgn-c4-rest.png・dgn-c4-treasure.png（390x844）"""
+写真: shots/dgn-c1-room.png・dgn-c1-clear.png・dgn-c1-result.png・dgn-c2-enemies.png・dgn-c2-tip.png・dgn-c2-room.png・dgn-c3-cards.png・dgn-c3-bar.png・dgn-c3-list.png・dgn-c4-intro.png・dgn-c4-boss.png・dgn-c4-down.png・dgn-c4-rest.png・dgn-c4-treasure.png・dgn-c5-title.png・dgn-c5-result.png・dgn-c5-card.png（390x844）"""
 import functools, http.server, json, os, pathlib, socketserver, subprocess, sys, tempfile, threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kyuppo_kit_pw as KIT
@@ -63,7 +63,7 @@ with sync_playwright() as p:
     t = pg.inner_text('#scr-title')
     ok(pg.is_visible('#btn-dungeon') and 'ダンジョン' in pg.inner_text('#btn-dungeon') and 'エンドレス' not in t and pg.locator('#btn-start').count() == 0,
        'タイトルに「ダンジョン」・「エンドレス」の ボタンは ない', t)
-    ok(pg.is_visible('#btn-stage') and pg.is_visible('#btn-daily'), '「ステージ」「今日の1回」は そのまま（今日のダンジョンは まとまり 5）')
+    ok(pg.is_visible('#btn-stage') and pg.is_visible('#btn-daily') and '今日のダンジョン' in pg.inner_text('#btn-daily') and '今日の1回' not in t, '「ステージ」・「今日の1回」→「今日のダンジョン」')
     ok('12' not in t and pg.evaluate("localStorage.getItem('hippari.best')") == '12', 'エンドレスの ベスト hippari.best は のこす・表示しない', t)
     pg.click('#btn-dungeon'); pg.wait_for_timeout(250)
     ok(screen(pg) == 'dgn' and pg.is_visible('#btn-dgn-new') and not pg.is_visible('#btn-dgn-cont'), '「ダンジョン」→ 入口（はじめる・つづき なし）', screen(pg))
@@ -606,7 +606,63 @@ with sync_playwright() as p:
        'B11 へ：セーブに たおした ボス・ボスの どんぐり 20。バーは もとに もどる', [st, sv.get('bosses'), sv.get('acorns')])
     pg.click('#btn-quit'); pg.click('#quit-yes'); pg.wait_for_timeout(300)
     txt = pg.inner_text('#scr-dres')
-    ok('ボス' in pg.inner_text('#dres-loot') and 'ボス1' in pg.inner_text('#dres-stats'), '結果：どんぐりの 内わけに ボス・たおした（ボス1）', txt)
+    ok('ボス' in pg.inner_text('#dres-loot') and pg.evaluate("[...document.querySelectorAll('#dres-stats div')].some(d=>d.innerText.replace(/\\s/g,'')==='1ボス')"), '結果：どんぐりの 内わけに ボス・たおした ボス 1', txt)
+    ok(not errs, 'エラー 0', errs)
+    ctx.close()
+
+    print('[まとまり 5：今日のダンジョン・結果の 画像・解放 ゲージ]')
+    ctx, pg, errs = open_page(b, dpr=2)
+    r = pg.evaluate("""(()=>{ const D=HippariDungeon, sd=__hip.dgDailySeed('2026-12-15'), sd2=__hip.dgDailySeed('2026-12-16');
+      const sig=(seed)=>{ const o=[]; for(let f=1; f<=30; f++){ const d=D.genFloor(seed,f); const s=new D.DSim({seed:seed, floor:f}); o.push(JSON.stringify(d)+'#'+JSON.stringify([s.cards(0), s.cards(1)])+'#'+d.kind); } return o; };
+      const a=sig(sd), b=sig(sd); const c=sig(sd2);
+      return [a.join('|')===b.join('|'), a.join('|')!==c.join('|'), sd===__hip.dgDailySeed('2026-12-15'), a[4].endsWith('#rest'), a[6].endsWith('#treasure'), a[9].endsWith('#boss')]; })()""")
+    ok(r == [True, True, True, True, True, True], '今日のダンジョン：同じ 日付なら 30 フロアの へや・カード・やすみ部屋／たから／ボスが 同じ・日が ちがえば ちがう', r)
+    today = pg.evaluate('__hip.jstDate()')
+    pg.screenshot(path=str(SHOTS / 'dgn-c5-title.png'))
+    pg.click('#btn-daily'); pg.wait_for_timeout(300)
+    ok(pg.evaluate('__hip.daily()') and simv(pg, 's.seed') == pg.evaluate('__hip.dgDailySeed(__hip.jstDate())') and simv(pg, 's.hearts') == 5 and simv(pg, 's.rerolls') == 1,
+       '今日のダンジョン：日付の たね・ハート 5・えらびなおし 1')
+    rec = pg.evaluate("JSON.parse(localStorage.getItem('hippari.dg.daily'))")
+    ok(rec['date'] == today and rec['started'] and not rec['done'] and pg.evaluate("localStorage.getItem('hippari.dg.drun')") and not pg.evaluate("localStorage.getItem('hippari.dg.run')"),
+       'はじめた 時点で 今日の分（ふつうの ダンジョンの セーブとは べつ）', rec)
+    # B4 → B5 やすみ部屋（今日のダンジョンでも 同じ）→ つづきから
+    pg.evaluate("(()=>{ const s=__hip.sim(); s.floor=4; s.cleared=true; s.phase=null; __hip.nextFloor(); })()"); pg.wait_for_timeout(300)
+    sv = pg.evaluate("JSON.parse(localStorage.getItem('hippari.dg.drun'))")
+    ok(sv['floor'] == 5 and sv['daily'] and sv['date'] == today and simv(pg, 's.kind') == 'rest', '今日のダンジョンの 自動セーブ（B5 やすみ部屋）', sv)
+    pg.reload(); pg.wait_for_timeout(400)
+    ok('つづき B5' in pg.inner_text('#daily-sub'), 'タイトル：今日のダンジョン「つづき B5」', pg.inner_text('#daily-sub'))
+    pg.click('#btn-daily'); pg.wait_for_timeout(400)
+    ok(pg.evaluate('__hip.daily()') and simv(pg, '[s.floor, s.kind]') == [5, 'rest'] and pg.locator('#dg-cards .pcard').count() == 2, 'つづきから：B5 やすみ部屋の 2択')
+    # 結果：どんぐり 半分・解放 ゲージ（30 を こえた → 解放できる！）・画像
+    pg.evaluate("localStorage.setItem('hippari.dg', JSON.stringify({acorns:20, best:{floor:7,score:900}, runs:3}))")
+    pg.evaluate("(()=>{ const s=__hip.sim(); s.acorns.enemy=18; s.acorns.floor=4; s.acorns.box=1; s.acorns.boss=0; s.kills=9; s.turns=21; s.takePow('crit'); s.takePow('spring'); __hip.finishDungeon('quit'); })()"); pg.wait_for_timeout(300)
+    r = pg.evaluate('__hip.result()')
+    loot = pg.inner_text('#dres-loot')
+    ok(r['daily'] and r['full'] == 23 and r['got'] == 11 and r['total'] == 31 and '半分' in loot, '結果：今日のダンジョンは どんぐり 半分（23 → 11）', [r.get('full'), r.get('got'), loot])
+    ok('31' in loot and '解放できる' in loot and pg.locator('#dres-loot .gauge').count() == 1, '解放 ゲージ（30 を こえた →「解放できる！」）', loot)
+    ok(pg.evaluate("JSON.parse(localStorage.getItem('hippari.dg')).best.floor") == 7 and pg.evaluate("JSON.parse(localStorage.getItem('hippari.dg.daily')).done") and not pg.evaluate("localStorage.getItem('hippari.dg.drun')"),
+       '今日の記録（done）・ふつうの ベストは そのまま・つづきの セーブは きえる')
+    ok(pg.inner_text('#btn-dres-retry') == 'ダンジョンで もう一回' and '今日のダンジョン' in pg.inner_text('#dres-mode') and 'スコア' in pg.inner_text('#dres-stats'), '結果：「ダンジョンで もう一回」・スコア・ランク', pg.inner_text('#btn-dres-retry'))
+    pg.wait_for_timeout(500)
+    pg.screenshot(path=str(SHOTS / 'dgn-c5-result.png'))
+    with pg.expect_download(timeout=5000) as dl:
+        pg.click('#btn-dres-save')
+    d = dl.value
+    data = open(d.path(), 'rb').read()
+    ok(data[:8] == b'\x89PNG\r\n\x1a\n' and len(data) > 20000 and d.suggested_filename == 'hippari-kyuppo-daily-dungeon-%s-B5.png' % today, '「結果を画像で保存」（ダンジョン版の PNG・%d バイト）' % len(data), d.suggested_filename)
+    open(SHOTS / 'dgn-c5-card.png', 'wb').write(data)
+    ok(pg.evaluate('[window.__hipCard.width, window.__hipCard.height]') == [720, 960], '画像は 720×960')
+    pg.click('#btn-dres-retry'); pg.wait_for_timeout(300)
+    ok(screen(pg) == 'play' and not pg.evaluate('__hip.daily()') and pg.inner_text('#mode-tag') == 'ダンジョン', '「ダンジョンで もう一回」→ ふつうの ダンジョン B1')
+    pg.click('#btn-quit'); pg.click('#quit-yes'); pg.wait_for_timeout(300)
+    ok('今日のダンジョン' not in pg.inner_text('#dres-mode') and pg.inner_text('#btn-dres-retry') == 'もう一回', 'ふつうの 結果は「ダンジョン」「もう一回」')
+    with pg.expect_download(timeout=5000) as dl:
+        pg.click('#btn-dres-save')
+    ok(dl.value.suggested_filename.startswith('hippari-kyuppo-dungeon-'), 'ふつうの ダンジョンの 画像も 保存できる', dl.value.suggested_filename)
+    pg.click('#btn-dres-title'); pg.wait_for_timeout(200)
+    ok('今日の記録 B5' in pg.inner_text('#daily-sub') and pg.evaluate("document.getElementById('btn-daily').classList.contains('done')"), 'タイトル：今日の記録 B5（1日1回）', pg.inner_text('#daily-sub'))
+    pg.click('#btn-daily'); pg.wait_for_timeout(200)
+    ok(screen(pg) == 'title', '同じ日は もう 始まらない')
     ok(not errs, 'エラー 0', errs)
     ctx.close()
 
@@ -655,6 +711,12 @@ console.log(JSON.stringify({count:b[0], same:a[2]===b[2], data:a[1]===b[1]}));
         ok(pg.evaluate("document.getElementById('dg-bar').scrollWidth <= document.getElementById('dg-bar').clientWidth + 1"), tag + ' 2行目の バーが はみ出さない')
         cvb = pg.locator('#cv').bounding_box()
         ok(cvb['y'] + cvb['height'] <= h + 0.5 and cvb['x'] + cvb['width'] <= w + 0.5, tag + ' へやが 画面に 入る', cvb)
+        pg.evaluate("(()=>{ const s=__hip.sim(); s.floor=10; s.load(HippariDungeon.genFloor(s.seed,10)); })()"); pg.evaluate('__hip.nextFloor'); pg.wait_for_timeout(100)
+        pg.evaluate("(()=>{ const s=__hip.sim(); s.floor=9; s.cleared=true; s.phase=null; __hip.nextFloor(); })()"); pg.wait_for_timeout(200)
+        ok(pg.evaluate("document.getElementById('dg-bar').scrollWidth <= document.getElementById('dg-bar').clientWidth + 1") and pg.is_visible('#dg-boss'), tag + ' ボスの HP バーが はみ出さない')
+        pg.evaluate("(()=>{ const s=__hip.sim(); s.acorns.enemy=40; s.bosses=1; s.takePow('crit'); s.takePow('spring'); __hip.finishDungeon('dead'); })()"); pg.wait_for_timeout(300)
+        rb = pg.locator('#btn-dres-retry').bounding_box(); tb = pg.locator('#btn-dres-title').bounding_box()
+        ok(rb['y'] + rb['height'] <= h + 0.5 and tb['y'] + tb['height'] <= h + 0.5, tag + ' 結果：「もう一回」と「タイトルへ」が 画面に 入る', [rb, tb])
         ok(not errs, tag + ' エラー 0', errs)
         ctx.close()
 
