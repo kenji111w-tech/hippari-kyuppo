@@ -633,8 +633,11 @@
     acorn: function () { SND.sw(); },
     fall: function () { SND.fall(); showWarn('おちた！ ハート −1', 1100); },
     hurt: function () { SND.undo(); try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {} },
+    clang: function () { SND.clang(); },
+    boom: function () { SND.brk(); },
+    spawn: function () { SND.pad(); },
     enemyTurn: function (r) { if (r.attacks && !r.hits) showWarn('よけた！', 800, 'good'); },
-    allDown: function (f) { SND.room(); showWarn('ぜんぶ たおした！', 1000, 'good'); },
+    allDown: function (f) { SND.room(); showWarn('ぜんぶ たおした！', 1000, 'good'); var sd = sim.seed; if (f < D.FLOORS) setTimeout(function () { D.genFloor(sd, f + 1); }, 60); },   // つぎの へやを 先に 作っておく
     floorClear: function (f) {
       SND.best();
       var s = sim;
@@ -645,7 +648,11 @@
       $('dg-veil').hidden = false;
       $('btn-dg-next').focus();
     },
-    newFloor: function (f) { hudKey = ''; saveRun(); showWarn('B' + f, 1100, 'info'); },
+    newFloor: function (f) {
+      hudKey = ''; saveRun();
+      var nw = D.ORDER.filter(function (t) { return D.ETYPES[t].from === f; })[0];
+      showWarn(nw ? 'B' + f + '：あたらしい テキ「' + D.ETYPES[nw].name + '」' : 'B' + f, nw ? 1800 : 1100, 'info');
+    },
     over: function (why) {
       SND.over();
       endTimer = setTimeout(function () { finishDungeon(why); }, why === 'win' ? 300 : 1000);

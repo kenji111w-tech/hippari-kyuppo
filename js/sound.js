@@ -62,6 +62,7 @@
     room: function () { [784, 988, 1319].forEach(function (f, i) { tone(f, null, 0.12, 'triangle', 0.16, i * 0.06); }); },
     over: function () { tone(440, 220, 0.5, 'triangle', 0.22); noise(0.3, 0.1, 700); },
     best: function () { [784, 988, 1175, 1568].forEach(function (f, i) { tone(f, null, 0.18, 'triangle', 0.16, i * 0.09); }); },
+    clang: function () { tone(1400, 1250, 0.09, 'square', 0.07); tone(2100, 1900, 0.12, 'triangle', 0.08, 0.02); },
     tap: function () { tone(880, 990, 0.05, 'sine', 0.08); }
   };
 })();

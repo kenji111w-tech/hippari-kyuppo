@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ひっぱりキュッポ ダンジョン（v3・まとまり 1）の 確かめ（Playwright・chromium）。
 使い方: python3 tests/test_dungeon.py   （サーバーは自分で立てる。キットは手元の kenji111w-tech.github.io/kit を使う）
-写真: shots/dgn-c1-room.png・dgn-c1-clear.png・dgn-c1-result.png（390x844）"""
+写真: shots/dgn-c1-room.png・dgn-c1-clear.png・dgn-c1-result.png・dgn-c2-enemies.png・dgn-c2-tip.png・dgn-c2-room.png（390x844）"""
 import functools, http.server, json, os, pathlib, socketserver, subprocess, sys, tempfile, threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kyuppo_kit_pw as KIT
@@ -175,7 +175,7 @@ with sync_playwright() as p:
     pg.evaluate('(()=>{const s=__hip.sim(); s.shoot(-1.2, 1);})()'); pg.wait_for_timeout(80)
     sx, sy = wpt(pg, 60, 520); pg.mouse.click(sx, sy); pg.wait_for_timeout(50)
     ok(pg.evaluate('__hip.fast()') and simv(pg, 's.totalShots') == 1, '飛んでいる 間に タップ → はやおくり（打った 数は ふえない）')
-    pg.wait_for_function('!__hip.sim().k.moving && !__hip.sim().phase', timeout=12000)
+    pg.wait_for_function("!__hip.sim().k.moving && (!__hip.sim().phase || __hip.sim().phase.kind==='clear')", timeout=12000)
     # ぜんぶ たおす（テストの 手）
     pg.evaluate('(()=>{const s=__hip.sim(); s.enemies.forEach(e=>{ if(!e.dead) s.damage(e, 99); });})()')
     ok(simv(pg, 's.cleared'), 'テキが いなくなると クリア')
@@ -231,6 +231,119 @@ with sync_playwright() as p:
     ok(screen(pg) == 'play' and simv(pg, 's.floor') == 1, '「もう一回」→ あたらしく B1')
     pg.click('#btn-quit'); pg.click('#quit-yes'); pg.wait_for_timeout(150); pg.click('#btn-dres-title'); pg.wait_for_timeout(150)
     ok(screen(pg) == 'title', '「タイトルへ」')
+    ok(not errs, 'エラー 0', errs)
+    ctx.close()
+
+    print('[まとまり 2：ポンポコ（ばくはつ・れんさ）]')
+    ctx, pg, errs = open_page(b)
+    r = run(pg, """const a=mk({enemies:[['ponpo',180,300,1,0],['pomu',40,40,9,0]]}); a.enemies[0].cnt=1; a.k.x=180; a.k.y=365; a.enemyTurn();
+      const b=mk({enemies:[['ponpo',180,300,1,0],['pomu',40,40,9,0]]}); b.enemies[0].cnt=1; b.k.x=180; b.k.y=375; b.enemyTurn();
+      return [D.ETYPES.ponpo.zone, a.hearts, a.enemies[0].dead, a.kills, a.drops.length, b.hearts, b.enemies[0].dead];""")
+    ok(r == [70, 4, True, 0, 0, 5, True], 'ポンポコ：カウント 0 で じばく（半径 70 の 中なら ハート −1・外なら セーフ）・きえる（たおした 数・どんぐりに ならない）', r)
+    r = run(pg, """const s=mk({enemies:[['ponpo',180,200,1,0],['pomu',235,200,9,0],['ponpo',125,200,1,0],['pomu',70,200,9,0],['pomu',180,300,9,0]]});
+      s.damage(s.enemies[0], 1); return [s.enemies.map(e=>e.hp), s.enemies.map(e=>e.dead), s.kills];""")
+    ok(r == [[0, 7, 0, 7, 9], [True, False, True, False, False], 2], 'ポンポコを たおすと 半径 70 の テキに 2ダメ・となりの ポンポコも ばくはつ（れんさ）・とおくは そのまま', r)
+    r = run(pg, """const s=mk({enemies:[['ponpo',180,250,1,0],['pomu',60,60,9,0]]}); s.k.x=180; s.k.y=400; s.shoot(-Math.PI/2, 0.6); go(s); return [s.enemies[0].dead, s.kills, s.drops.length>=1];""")
+    ok(r == [True, 1, True], 'ポンポコに 当てて たおす → たおした 数・どんぐり', r)
+    r = run(pg, """const s=mk({enemies:[['ponpo',180,300,1,0]]}); s.enemies[0].cnt=1; s.k.x=40; s.k.y=470; let fc=0; s.ev={floorClear:()=>fc++};
+      s.k.moving=true; s.k.vx=1; s.k.vy=0; s.k.ft=1; let n=0; while(n<240*3){ s.step(1/240); n++; } return [s.cleared, fc, s.hearts, s.phase&&s.phase.kind];""")
+    ok(r == [True, 1, 5, 'clear'], 'さいごの 1体が じばくしても クリア → クリアの まく', r)
+    ok(not errs, 'エラー 0', errs)
+    ctx.close()
+
+    print('[まとまり 2：カチカチ（たて・ビーム）]')
+    ctx, pg, errs = open_page(b)
+    hit = """const hitK=(face, ang)=>{ const s=mk({enemies:[['kachi',180,240,9,0,face]]}); s.k.x=180+Math.cos(ang+Math.PI)*120; s.k.y=240+Math.sin(ang+Math.PI)*120;
+        s.shoot(ang, 0.5); let n=0; while(s.k.moving && n<2400 && s.enemies[0].lastHit<0){ s.step(1/240); n++; } return [9-s.enemies[0].hp, s.popups.some(p=>p.text==='カキン')]; };"""
+    r = run(pg, hit + """return [hitK(Math.PI/2, -Math.PI/2), hitK(Math.PI/2+0.9, -Math.PI/2), hitK(-Math.PI/2, -Math.PI/2), hitK(0, -Math.PI/2), hitK(Math.PI/2+1.2, -Math.PI/2)];""")
+    ok(r[0] == [0, True] and r[1] == [0, True], 'カチカチ：前（たての 向き ±60°）から 当てると 0ダメ「カキン」', r)
+    ok(r[2] == [1, False] and r[3] == [1, False] and r[4] == [1, False], 'よこ・うしろ（±60° の 外）からは ふつうに ダメージ', r)
+    r = run(pg, """const z=(kx,ky,face)=>{ const s=mk({enemies:[['kachi',180,200,9,0,face]]}); s.enemies[0].cnt=1; s.k.x=kx; s.k.y=ky; s.enemyTurn(); return 5-s.hearts; };
+      return [z(195,500,Math.PI/2), z(205,500,Math.PI/2), z(180,100,Math.PI/2), z(330,205,0), z(30,205,0), D.ETYPES.kachi.cnt];""")
+    ok(r == [1, 0, 0, 1, 0, 4], 'ビーム：向いている ほうへ はば 40・へやの はしまで（うしろ・はばの 外は セーフ）・カウント 4', r)
+    r = run(pg, """const s=mk({enemies:[['kachi',180,200,9,0,0]]}); s.k.x=180; s.k.y=470; s.enemyTurn(); const f1=s.enemies[0].face; s.enemyTurn(); const f2=s.enemies[0].face; s.k.x=40; s.k.y=200; s.enemyTurn(); const f3=s.enemies[0].face; s.enemyTurn(); return [f1, f2, f3, s.enemies[0].face];""")
+    ok(r[0] == 0 and abs(r[1] - 1.57) < 0.02 and r[2] == r[1] and abs(abs(r[3]) - 3.14) < 0.02, '2ターンごとに キュッポの ほうを 向く', r)
+    ok(not errs, 'エラー 0', errs)
+    ctx.close()
+
+    print('[まとまり 2：スモリン（ポムリンを 出す）・ハネカエル（はじく・助ける）]')
+    ctx, pg, errs = open_page(b)
+    r = run(pg, """const s=mk({enemies:[['sumo',180,200,9,0]]}); s.k.x=180; s.k.y=470; const o=[]; for(let i=0;i<3;i++){ s.enemyTurn(); o.push([s.enemies[0].cnt, s.enemies[0].sx!=null, s.enemies.length]); }
+      const p=s.enemies[1]; return [o, p && p.t, p && Math.round(Math.hypot(p.x-180,p.y-200)), p && p.hp, s.hearts];""")
+    ok(r[0] == [[2, False, 1], [1, True, 1], [3, False, 2]] and r[1] == 'pomu' and r[2] <= 50 and r[4] == 5,
+       'スモリン：カウント 1 で 出る 場所を 予告 → 0 で となりに ポムリン（こうげきは しない）', r)
+    r = run(pg, """const E=[['sumo',180,200,9,0],['pomu',60,60,9,0],['pomu',300,60,9,0],['pomu',60,330,9,0],['pomu',300,330,9,0],['pomu',180,60,9,0]];
+      const s=mk({enemies:E}); s.enemies[0].cnt=1; s.k.x=180; s.k.y=470; s.enemyTurn(); return [s.enemies.length, s.popups.some(p=>p.text==='まんいん')];""")
+    ok(r == [6, True], 'へやの テキが 6体なら 出さない', r)
+    r = run(pg, """const s=mk({enemies:[['mirror',180,250,9,0]]}); s.k.x=180; s.k.y=400; s.shoot(-Math.PI/2, 0.25); const v0=Math.hypot(s.k.vx,s.k.vy); let n=0;
+      while(s.k.moving && s.enemies[0].lastHit<0 && n<2400){ s.step(1/240); n++; } return [9-s.enemies[0].hp, s.pw, Math.round(Math.hypot(s.k.vx,s.k.vy)), Math.round(v0), s.k.vy>0];""")
+    ok(r[0] == 1 and r[1] == 2 and r[2] >= 560 and r[4], 'ハネカエル：当たると ぽよん台の ように はじく（速さ 560 以上）・パワー +1・ダメージも 入る', r)
+    r = run(pg, """const s=mk({enemies:[['mirror',180,250,9,0],['pomu',180,160,9,0]]}); s.k.x=180; s.k.y=400; s.shoot(-Math.PI/2, 0.3); const h=first(s); return [h, s.pw];""")
+    ok(r[0] == 1 and r[1] >= 2, 'ハネカエルで はじいた パワーを 利用できる（つぎの テキに パワー 2 以上）', r)
+    r = run(pg, """const s=mk({enemies:[['mirror',180,200,9,0],['pomu',260,200,9,0],['kachi',180,110,9,0,0],['pomu',40,480,9,0]]}); s.k.x=330; s.k.y=470; const c0=s.enemies.map(e=>e.cnt);
+      s.enemyTurn(); const c1=s.enemies.map(e=>e.cnt); s.enemyTurn(); return [c0, c1, s.enemies.map(e=>e.cnt), s.hearts, D.ETYPES.mirror.help];""")
+    ok(r[0] == [2, 3, 4, 3] and r[1] == [1, 2, 3, 2] and r[2] == [2, 2, 3, 1] and r[3] == 5,
+       'ハネカエル：2ターンごとに まわり（半径 100）の テキの カウント +1・とおくの テキは そのまま・こうげき しない', r)
+    ok(not errs, 'エラー 0', errs)
+    ctx.close()
+
+    print('[まとまり 2：つよい テキ・わく 16・1発で とどく]')
+    ctx, pg, errs = open_page(b)
+    r = run(pg, """const o={early:0, rooms:0, strongRooms:0, multi:0, hpBad:[], pad:[], frames:{}, rep:[], blocks:[], reach:0, n:0, types:{}};
+      for(let sd=1; sd<=8; sd++){ for(let f=1; f<=30; f++){ const d=D.genFloor(sd*131, f); o.n++; if(d.reach) o.reach++;
+        const st=d.enemies.filter(e=>e[4]); if(st.length && f<9) o.early++; if(f>=9){ o.rooms++; if(st.length) o.strongRooms++; } if(st.length>1) o.multi++;
+        st.forEach(e=>{ if(e[3]!==D.hpAt(D.ETYPES[e[0]].hp,f)*2) o.hpBad.push([f,e]); });
+        d.enemies.forEach(e=>{ o.types[e[0]]=(o.types[e[0]]||0)+1; });
+        const cov=d.enemies.filter(e=>{ const z=D.ETYPES[e[0]].zone; if(typeof z==='number') return Math.hypot(e[1]-180,e[2]-500)<=z;
+          if(z==='beam'){ const dx=180-e[1], dy=500-e[2], c=Math.cos(e[5]), s=Math.sin(e[5]); return dx*c+dy*s>=0 && Math.abs(-dx*s+dy*c)<=20; } return false; }).length; if(cov>1) o.pad.push([sd,f,cov]);
+        o.frames[d.frame]=(o.frames[d.frame]||0)+1;
+        if(f>2){ const p1=D.frameOf(sd*131,f-1), p2=D.frameOf(sd*131,f-2); if(d.frame===p1||d.frame===p2) o.rep.push([sd,f]); }
+        const fw=D.FRAMES[d.frame].walls; if(!fw.every(w=>d.blocks.some(b=>b.join()===w.join()))) o.blocks.push([sd,f]); } }
+      return o;""")
+    ok(r['early'] == 0 and r['multi'] == 0 and 0.05 <= r['strongRooms'] / r['rooms'] <= 0.3 and not r['hpBad'],
+       'つよい テキ：F9 から・1へやに 1体 まで・だいたい 15%%（%d/%d）・HP ×2' % (r['strongRooms'], r['rooms']), {k: r[k] for k in ('early', 'multi', 'strongRooms', 'rooms', 'hpBad')})
+    ok(set(r['types']) == {'pomu', 'toge', 'ponpo', 'fuwa', 'kachi', 'sumo', 'mirror'}, 'へやに 7しゅの テキが 出る', r['types'])
+    ok(len(r['frames']) == 16 and not r['rep'] and not r['blocks'], 'わく 16 こ ぜんぶ 出る・同じ わくは 3フロア つづけて 出ない・わくの かべは へやに 入る', [r['frames'], r['rep'][:5], r['blocks'][:5]])
+    ok(not r['pad'], 'こうげき はんいが スタート台に かかる テキは 1体まで', r['pad'][:5])
+    ok(r['reach'] == r['n'], '1発で とどく：どの へやも ぜんぶの テキに 1発で とどく（%d/%d へや）' % (r['reach'], r['n']))
+    r = run(pg, """const F=D.FRAMES, bad=[]; F.forEach((fr,i)=>{ fr.walls.concat(fr.boxes).forEach(q=>{ if(q[0]<12||q[1]<12||q[0]+q[2]>348||q[1]+q[3]>548) bad.push([i,'out']);
+        const cx=Math.max(q[0],Math.min(180,q[0]+q[2])), cy=Math.max(q[1],Math.min(500,q[1]+q[3])); if(Math.hypot(180-cx,500-cy)<120) bad.push([i,'pad']); }); });
+      return [F.length, F.filter(f=>f.from<=1).length, bad];""")
+    ok(r[0] == 16 and r[1] >= 3 and not r[2], 'わく 16（はじめは かんたんな わく）・かべは スタート台から はなれる', r)
+    r = run(pg, """const d=D.genFloor(5,12); const t0=performance.now(); const a=D.reachable(d); const ms=performance.now()-t0;
+      const box={goal:{}, limit:1e9, pad:[180,500], floor:1, blocks:[[130,150,100,18],[130,232,100,18],[130,150,18,100],[212,150,18,100]], enemies:[['pomu',180,200,2,0],['pomu',60,300,2,0]]};
+      const b=D.reachable(box); return [a.all, b.all, !!b.got[1], !!b.got[0], Math.round(ms)];""")
+    ok(r[0] and not r[1] and r[2] and not r[3], 'とどく チェック：箱で かこまれた テキは とどかない と わかる（向き 72×強さ 5）', r)
+    r = run(pg, """const f=(n)=>JSON.stringify(D.genFloor(9,10,{reachFn:(d,k)=>k>=n}));
+      const a=JSON.parse(f(3)), b=JSON.parse(f(3)), c=JSON.parse(f(1));
+      return [a.tries, a.reach, f(3)===f(3), JSON.stringify(a.enemies)!==JSON.stringify(c.enemies), JSON.stringify(D.genFloor(9,10))===JSON.stringify(D.genFloor(9,10)), a.frame===c.frame];""")
+    ok(r == [3, True, True, True, True, True], 'とどかなければ 置き直す（たねで 決まる・同じ たねなら 同じ へや・わくは そのまま）', r)
+    r = run(pg, """const s=mk({enemies:[['pomu',180,200,3,1]]}); s.damage(s.enemies[0], 9); return [s.drops.length, s.enemies[0].strong];""")
+    ok(r == [3, True], 'つよい テキは どんぐり ×3', r)
+    ok(not errs, 'エラー 0', errs)
+    ctx.close()
+
+    print('[まとまり 2：画面]')
+    ctx, pg, errs = open_page(b, dpr=2)
+    pg.click('#btn-dungeon'); pg.wait_for_timeout(150)
+    pg.evaluate('window.__hipSeed=2468'); pg.click('#btn-dgn-new'); pg.wait_for_timeout(300)
+    pg.evaluate('(()=>{const s=__hip.sim(); s.floor=2; s.cleared=true; })()'); pg.evaluate('__hip.nextFloor()'); pg.wait_for_timeout(100)
+    ok('ポンポコ' in pg.inner_text('#warn') and 'ponpo' in simv(pg, 's.enemies.map(e=>e.t)'), 'B3：「あたらしい テキ ポンポコ」の おしらせ・ポンポコが いる', pg.inner_text('#warn'))
+    pg.wait_for_timeout(1900)
+    pg.evaluate("""(()=>{const s=__hip.sim(), D=HippariDungeon; s.floor=12; s.load({goal:{},limit:1e9,pad:[180,500],floor:12,blocks:D.FRAMES[5].walls.map(q=>q.slice()),pads:[[60,430,16]],
+      enemies:[['ponpo',60,80,1,0],['kachi',290,90,6,1,2.2],['sumo',180,200,8,0],['mirror',290,330,5,0],['pomu',60,330,3,0],['fuwa',180,60,3,0]]});
+      s.enemies[0].cnt=1; s.enemies[1].cnt=1; s.enemies[3].cnt=1; s.enemies[2].cnt=2; s.enemyTurn(); s.phase=null; s.k.x=180; s.k.y=500; })()""")
+    pg.wait_for_timeout(1300)
+    pg.screenshot(path=str(SHOTS / 'dgn-c2-enemies.png'))
+    kx, ky = simv(pg, '[s.enemies[1].x, s.enemies[1].y]')
+    sx, sy = wpt(pg, kx, ky); pg.mouse.move(sx, sy); pg.mouse.down(); pg.wait_for_timeout(550)
+    tp = pg.evaluate('(()=>{const t=__hip.tip(); return t && [t.t, t.strong]})()')
+    pg.screenshot(path=str(SHOTS / 'dgn-c2-tip.png'))
+    pg.mouse.up(); pg.wait_for_timeout(60)
+    ok(tp == ['kachi', True], 'つよい カチカチを 長おし → 説明（「つよい」）', tp)
+    # 本当に 作った B12 の へや
+    pg.evaluate('(()=>{const s=__hip.sim(); s.floor=12; s.load(HippariDungeon.genFloor(2468, 12)); })()'); pg.wait_for_timeout(400)
+    pg.screenshot(path=str(SHOTS / 'dgn-c2-room.png'))
     ok(not errs, 'エラー 0', errs)
     ctx.close()
 
