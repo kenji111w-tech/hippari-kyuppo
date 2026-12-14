@@ -335,11 +335,13 @@
       if (!got) A.star(c, sp[0], sp[1] + Math.sin(t * 3 + i) * 2, r * 0.75, Math.sin(t * 2 + i) * 0.15);
     });
     var p0 = P(HERO_PATH[0]);
+    c.strokeStyle = '#F2BE1E'; c.lineWidth = 3; c.setLineDash([5, 4]); c.beginPath(); c.arc(p0[0], p0[1], r + 6, 0, 7); c.stroke(); c.setLineDash([]);
     if (ph < 0.35) {
       var pull = Math.min(1, ph / 0.28), ang = Math.atan2(HERO_PATH[1][1] - HERO_PATH[0][1], HERO_PATH[1][0] - HERO_PATH[0][0]);
       var ox = -Math.cos(ang) * pull * r * 1.6, oy = -Math.sin(ang) * pull * r * 1.6, nx = -Math.sin(ang) * r * 1.5, ny = Math.cos(ang) * r * 1.5;
       c.strokeStyle = '#C0507A'; c.lineWidth = 3.5; c.lineCap = 'round';
       c.beginPath(); c.moveTo(p0[0] + nx, p0[1] + ny); c.lineTo(p0[0] + ox, p0[1] + oy); c.lineTo(p0[0] - nx, p0[1] - ny); c.stroke();
+      c.fillStyle = A.INK; c.beginPath(); c.arc(p0[0] + nx, p0[1] + ny, 4, 0, 7); c.arc(p0[0] - nx, p0[1] - ny, 4, 0, 7); c.fill();
       A.kyuppo(c, p0[0] + ox, p0[1] + oy, r, { sx: 1 + pull * 0.2, sy: 1 - pull * 0.1, ang: ang, face: 'pull' });
     } else A.kyuppo(c, kp[0], kp[1], r, { rot: Math.sin(flyQ * 20) * 0.4, face: flyQ < 0.9 ? 'pull' : 'happy' });
   }
@@ -385,6 +387,7 @@
         c.strokeStyle = pl > 0.95 ? '#E0471F' : '#C0507A'; c.lineWidth = 4; c.lineCap = 'round';
         var bxp = kx + Math.cos(ang) * pl * 36, byp = ky + Math.sin(ang) * pl * 36;
         c.beginPath(); c.moveTo(kx - Math.sin(ang) * 30, ky + Math.cos(ang) * 30); c.lineTo(bxp, byp); c.lineTo(kx + Math.sin(ang) * 30, ky - Math.cos(ang) * 30); c.stroke();
+        c.fillStyle = INK; c.beginPath(); c.arc(kx - Math.sin(ang) * 30, ky + Math.cos(ang) * 30, 5, 0, 7); c.arc(kx + Math.sin(ang) * 30, ky - Math.cos(ang) * 30, 5, 0, 7); c.fill();
         A.kyuppo(c, bxp, byp, 22, { sx: 1 + pl * 0.2, sy: 1 - pl * 0.1, ang: ang, face: 'pull' });
         c.fillStyle = 'rgba(255,255,255,.9)'; c.strokeStyle = INK; c.lineWidth = 3;
         c.beginPath(); c.ellipse(fx - 6, fy + 20, 14, 18, -0.4, 0, 7); c.fill(); c.stroke();
