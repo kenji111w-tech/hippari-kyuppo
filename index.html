@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="ja" data-kyu-theme="bright">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>ひっぱりキュッポ</title>
+<meta name="description" content="キュッポを うしろへ ひっぱって はなすと ぽーん。かべや箱で はね返りながら ★を集め、まとに当て、旗をめざす 1画面の パズル。お題つき30ステージと、へやが つづくエンドレス。">
+<meta name="theme-color" content="#FFF3D6">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="ひっぱりキュッポ">
+<meta name="kyuppo-game" content="hippari-kyuppo">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" sizes="180x180" href="icons/icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/hippari.css">
+<link rel="stylesheet" href="css/kyu-ui.css">
+</head>
+<body class="hip">
+
+<!-- タイトル -->
+<section class="screen wrap" id="scr-title">
+  <div id="other-games-slot"></div>
+  <div class="hero" aria-hidden="true"><canvas id="hero-cv"></canvas></div>
+  <h1 class="title-logo">ひっぱり<span>キュッポ</span></h1>
+  <p class="lead">うしろへ ひっぱって、はなすと ぽーん！<br>はね返りながら ★を集めて お題をクリア。</p>
+  <div class="ready-actions">
+    <button class="btn primary stage-btn" id="btn-stage"><span class="d-main">ステージ</span><small id="stage-sub">★ 0 / 90</small></button>
+    <div class="mode-row">
+      <button class="btn daily" id="btn-start"><span class="d-main">エンドレス</span><small>ベスト <b id="best-num">0</b> へや</small></button>
+      <button class="btn daily" id="btn-daily"><span class="d-main">今日の1回</span><small id="daily-sub">日替わり・1日1回</small></button>
+    </div>
+  </div>
+  <div class="sub-actions">
+    <button class="btn small" id="btn-howto">遊び方</button>
+    <button class="btn small" id="btn-sound" aria-pressed="true">音 オン</button>
+  </div>
+</section>
+
+<!-- ステージえらび -->
+<section class="screen wrap" id="scr-select" hidden>
+  <div class="sel-head">
+    <button class="iconbtn" id="btn-sel-back" aria-label="タイトルへ">もどる</button>
+    <h2>ステージ</h2>
+    <div class="sel-stars" id="sel-stars">★ 0</div>
+  </div>
+  <div class="sel-grid" id="sel-grid"></div>
+  <p class="sel-note">クリアで つぎが あそべる。<br>打てる数が 多く のこるほど ★がふえる。</p>
+</section>
+
+<!-- ゲーム中 -->
+<section class="screen play" id="scr-play" data-kyuppo-play hidden>
+  <div class="hud">
+    <button class="iconbtn" id="btn-quit" aria-label="中断">中断</button>
+    <div class="hud-score"><b id="score">0</b><span id="score-unit">点</span><span id="combo"></span></div>
+    <button class="iconbtn" id="btn-sound2" aria-label="音のオンオフ">音</button>
+  </div>
+  <div class="goalbar" id="goalbar">
+    <span class="g-no" id="goal-no">1</span>
+    <span class="g-text" id="goal-text"></span>
+    <b class="g-prog" id="goal-prog">0/1</b>
+    <span class="g-left">のこり <b id="goal-left">3</b></span>
+  </div>
+  <div class="stage" id="stage">
+    <canvas id="cv" aria-label="へや。押したまま うしろへ ずらして はなすと キュッポが飛びます"></canvas>
+    <div class="warn" id="warn" aria-live="polite"></div>
+    <div class="mode-tag" id="mode-tag"></div>
+  </div>
+</section>
+
+<!-- 結果 -->
+<section class="screen wrap" id="scr-result" hidden>
+  <div class="res-score">
+    <div class="modetag" id="res-mode">エンドレス</div>
+    <div class="res-reason" id="res-reason"></div>
+    <div class="num" id="res-num">0</div>
+    <div class="grade" id="res-grade"></div>
+    <div class="newbest" id="res-newbest" hidden>自己ベスト更新</div>
+  </div>
+  <div class="res-stats" id="res-stats"></div>
+  <div class="again">
+    <button class="btn primary" id="btn-retry">もう一回</button>
+  </div>
+  <div class="sub-actions">
+    <button class="btn small" id="btn-save">結果を画像で保存</button>
+    <button class="btn small" id="btn-title">タイトルへ</button>
+    <button class="btn small" id="btn-select" hidden>ステージえらび</button>
+  </div>
+</section>
+
+<!-- 遊び方 -->
+<div class="modal" id="tut" hidden role="dialog" aria-modal="true" aria-labelledby="tut-title">
+  <div class="sheet">
+    <div class="tut-dots" id="tut-dots"></div>
+    <canvas id="tut-cv" width="560" height="300"></canvas>
+    <h2 id="tut-title"></h2>
+    <p id="tut-text"></p>
+    <div class="tut-actions">
+      <button class="btn small" id="tut-skip">とばす</button>
+      <button class="btn primary" id="tut-next">つぎへ</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/sound.js"></script>
+<script src="js/art.js"></script>
+<script src="js/sim.js"></script>
+<script src="js/stages.js"></script>
+<script src="js/hippari.js"></script>
+<script src="https://kenji111w-tech.github.io/kit/kyuppo-brand.js" defer></script>
+</body>
+</html>

@@ -1,0 +1,20 @@
+<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#333">
+<canvas id="c"></canvas>
+<script src="../js/art.js"></script>
+<script src="../js/sim.js"></script>
+<script src="../js/stages.js"></script>
+<script>
+/* 調整用：30ステージ（とエンドレスのへや）を 一枚に並べる。?endless=1 でエンドレス 1〜30 */
+var S = HippariSim, T = HippariStages, en = /endless=1/.test(location.search);
+var cv = document.getElementById('c'), sc = 0.5, cols = 6, n = 30;
+cv.width = cols * S.W * sc; cv.height = Math.ceil(n / cols) * (S.H * sc + 16);
+var g = cv.getContext('2d'), rnd = S.rng(4242);
+for (var i = 0; i < n; i++) {
+  var d = en ? S.genRoom(i + 1, rnd) : T.room(i);
+  var s = new S.Sim({ seed: 1, stage: d });
+  var x = (i % cols) * S.W * sc, y = Math.floor(i / cols) * (S.H * sc + 16);
+  g.setTransform(sc, 0, 0, sc, x, y + 16); s.render(g, {});
+  g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#fff'; g.font = '12px sans-serif';
+  g.fillText((i + 1) + ' ' + (en ? '' : T.goalText(d.goal)) + ' / ' + d.limit, x + 4, y + 12);
+}
+</script>

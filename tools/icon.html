@@ -1,0 +1,18 @@
+<!DOCTYPE html><meta charset="utf-8"><body style="margin:0">
+<canvas id="c" width="512" height="512"></canvas>
+<script src="../js/art.js"></script>
+<script>
+var c = document.getElementById('c').getContext('2d'), A = HippariArt;
+c.fillStyle = '#FFF3D6'; c.fillRect(0, 0, 512, 512);
+c.fillStyle = 'rgba(201,138,75,.18)';
+for (var y = 40; y < 512; y += 64) for (var x = 40 + (y / 64 % 2 ? 32 : 0); x < 512; x += 64) { c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill(); }
+// ゴム
+c.strokeStyle = '#C0507A'; c.lineWidth = 14; c.lineCap = 'round';
+c.beginPath(); c.moveTo(118, 250); c.lineTo(190, 330); c.lineTo(262, 410); c.stroke();
+c.fillStyle = A.INK; c.beginPath(); c.arc(118, 250, 14, 0, 7); c.arc(262, 410, 14, 0, 7); c.fill();
+// ねらいの点
+c.fillStyle = 'rgba(58,42,30,.5)';
+[[300, 230], [340, 190], [380, 150], [420, 110]].forEach(function (p) { c.beginPath(); c.arc(p[0], p[1], 9, 0, 7); c.fill(); });
+A.kyuppo(c, 205, 300, 100, { face: 'pull' });
+A.star(c, 430, 92, 58, 0.15);
+</script>
