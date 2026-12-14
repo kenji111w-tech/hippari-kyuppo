@@ -216,9 +216,30 @@ function attempt(F, rand) {
   if (gated) { var ns = clone(fin); delete ns.sw; if (clears(ns, ang, pow)) return fail(9); }
   return { def: fin, i: i, j: j };
 }
-function rateTarget(n, cut) { return 0.85 - (n - 31) / 34 * 0.30 - (cut ? 0.08 : 0); }
-function hitsTarget(n, cut) { return cut ? 16 : Math.round(200 * Math.pow(22 / 200, (n - 31) / 34)); }
-
+/* greedy の クリア率の めあて：31 で 85% → 65 で 55%（区切り −8%）／66 で 55% → 99 で 43%（区切り −6%）・100 は 37% */
+function rateTarget(n, cut) {
+  if (n === 100) return 0.37;
+  if (n >= 66) return 0.55 - (n - 66) / 33 * 0.12 - (cut ? 0.06 : 0);
+  if (n === 65) return 0.55;
+  return 0.85 - (n - 31) / 34 * 0.30 - (cut ? 0.08 : 0);
+}
+function hitsTarget(n, cut) {
+  if (n >= 66) return cut ? 14 : Math.round(22 * Math.pow(14 / 22, (n - 65) / 34));
+  return cut ? 16 : Math.round(200 * Math.pow(22 / 200, (n - 31) / 34));
+}
+/* greedy（ぶれあり）の「クリアまでの数」：たね 12×2組（A＝ふつう・B＝SEEDOFF=777。tools/bot.js と 同じ たね） */
+var SEEDSETS = [0, 777];
+function greedyNeed(def0, n, N) {
+  var bot = require('./bot.js'), need = [];
+  SEEDSETS.forEach(function (off) {
+    for (var s = 0; s < N; s++) {
+      var d = clone(def0); d.limit = 40;
+      var r = bot.play(d, 9001 + s * 15485863 + (n - 1) * 7 + off, 'greedy', 40);
+      need.push(r.over === 'clear' ? r.shots : 99);
+    }
+  });
+  return need;   // さいしょの N こ＝A・あとの N こ＝B
+}
 function design(n, seedOff) {
   var F = FR[n]; if (!F) throw new Error('frame ' + n);
   var rand = S.rng(n * 1009 + (seedOff || 0)), cands = [], tgt = hitsTarget(n, F.cut), tries = 0, t0 = Date.now();
@@ -239,34 +260,46 @@ function design(n, seedOff) {
     cands.push(a);
   }
   cands.sort(function (x, y) { return x.score - y.score; });
-  var bot = require('./bot.js'), want = rateTarget(n, F.cut), pick = null;
-  for (var c = 0; c < Math.min(cands.length, 5); c++) {
-    var a2 = cands[c], need = [], N = 12;
-    for (var s = 0; s < N; s++) {
-      var d = clone(a2.def); d.limit = 40;
-      var r = bot.play(d, 9001 + s * 15485863 + (n - 1) * 7, 'greedy', 40);
-      need.push(r.over === 'clear' ? r.shots : 99);
-    }
-    need.sort(function (x, y) { return x - y; });
-    var L = 2; while (L <= 8 && need.filter(function (v) { return v <= L; }).length / N < want - 0.04) L++;
-    a2.need = need;
+  var want = F.want != null ? F.want : rateTarget(n, F.cut), done = [], N = 12, tried = 0;
+  /* greedy で 打てる数を決め、めあてに 近い じゅんに まど（ぜんぶの マス）を はかる。
+     まど 8マス以上・まどの中 6割以上 の さいしょの ものを えらぶ */
+  for (var c = 0; c < Math.min(cands.length, F.ncheck || 6); c++) {
+    var a2 = cands[c];
+    a2.raw = greedyNeed(a2.def, n, N); a2.need = a2.raw.slice().sort(function (x, y) { return x - y; });
+    var M = a2.need.length, L = 2;
+    while (L <= 8 && a2.need.filter(function (v) { return v <= L; }).length / M < want - 0.04) L++;
     if (L > 8) { a2.bad = 'greedy'; continue; }
-    a2.limit = L; a2.rate = need.filter(function (v) { return v <= L; }).length / N;
-    a2.err = Math.abs(a2.rate - want);
-    if (!pick || a2.err < pick.err - 1e-9) pick = a2;
-    if (a2.err <= 0.09) break;
+    // めあてに より 近い 方（1つ 少ない数も くらべる）
+    var rL = function (l) { return a2.need.filter(function (v) { return v <= l; }).length / M; };
+    if (L > 2 && Math.abs(rL(L - 1) - want) < Math.abs(rL(L) - want)) L--;
+    a2.limit = L; a2.rate = rL(L); a2.err = Math.abs(a2.rate - want);
+    done.push(a2);
+    if (a2.err <= 0.05) {
+      tried++;
+      var w0 = winOf(a2); if (w0) return save(n, F, a2, w0, want, tries, cands.length, t0);
+    }
   }
-  if (pick) {
-    a2 = pick;
-    var def = a2.def, L2 = a2.limit; def.limit = L2;
-    var full = fullCount(def), bw = bestWindow(full.cells, def);
-    var out = { n: n, def: def, solution: bw.solution, win: bw.size, angW: bw.angW, robust: robust(def, bw.cells, 300), comp: a2.comp, hits: full.hits, need: a2.need, est: a2.est, limit: L2, rate: a2.rate, want: want, tries: tries, ncands: cands.length, sec: (Date.now() - t0) / 1000 };
-    if (F.tip) out.tip = F.tip;
-    fs.mkdirSync(OUT, { recursive: true });
-    fs.writeFileSync(path.join(OUT, n + '.json'), JSON.stringify(out));
-    return out;
+  done.sort(function (x, y) { return x.err - y.err; });
+  for (c = 0; c < done.length; c++) {
+    if (done[c].err <= 0.05 || done[c].win0) continue;
+    var w1 = winOf(done[c]); if (w1) return save(n, F, done[c], w1, want, tries, cands.length, t0);
   }
-  return { n: n, fail: true, tries: tries, ncands: cands.length, comps: cands.map(function (x) { return x.comp + '/' + x.est + (x.bad ? '!' : '') + (x.need ? '[' + x.need.join(',') + ']' : ''); }) };
+  return { n: n, fail: true, tries: tries, ncands: cands.length, comps: cands.map(function (x) { return x.comp + '/' + x.est + (x.bad ? '!' : '') + (x.need ? '[' + x.need.join(',') + ']' : '') + (x.win0 ? '<' + x.win0 + '>' : ''); }) };
+}
+function winOf(a) {
+  var def = a.def; def.limit = a.limit;
+  var full = fullCount(def), bw = bestWindow(full.cells, def), rb = robust(def, bw.cells, 300);
+  a.win0 = bw.size + '/' + Math.round(rb * 100) + '%';
+  if (bw.size < 8 || rb < 0.6) return null;
+  return { full: full, bw: bw, rb: rb };
+}
+function save(n, F, a2, w, want, tries, nc, t0) {
+  var def = a2.def, bw = w.bw;
+  var out = { n: n, def: def, solution: bw.solution, win: bw.size, angW: bw.angW, robust: w.rb, comp: a2.comp, hits: w.full.hits, need: a2.need, est: a2.est, limit: a2.limit, rate: a2.rate, rateA: a2.raw.slice(0, 12).filter(function (v) { return v <= a2.limit; }).length / 12, rateB: a2.raw.slice(12).filter(function (v) { return v <= a2.limit; }).length / 12, want: want, tries: tries, ncands: nc, sec: (Date.now() - t0) / 1000 };
+  if (F.tip) out.tip = F.tip;
+  fs.mkdirSync(OUT, { recursive: true });
+  fs.writeFileSync(path.join(OUT, n + '.json'), JSON.stringify(out));
+  return out;
 }
 /* js/stages2.js を 作る */
 function build() {
@@ -301,6 +334,6 @@ if (require.main === module) {
     var o = design(n, off);
     if (process.env.WHY) console.log(JSON.stringify(WHY));
     if (o.fail) console.log(n + ' NG  tries ' + o.tries + ' cands ' + o.ncands + ' ' + o.comps.join(' '));
-    else console.log(n + ' OK  comp ' + o.comp + ' hits ' + o.hits + ' limit ' + o.limit + ' rate ' + Math.round(o.rate * 100) + '% (want ' + Math.round(o.want * 100) + ')  need ' + o.need.join(',') + '  tries ' + o.tries + ' ' + o.sec.toFixed(0) + 's');
+    else console.log(n + ' OK  comp ' + o.comp + ' hits ' + o.hits + ' win ' + o.win + ' robust ' + Math.round(o.robust * 100) + '% limit ' + o.limit + ' rate ' + Math.round(o.rate * 100) + '% A/B ' + Math.round(o.rateA * 100) + '/' + Math.round(o.rateB * 100) + ' (want ' + Math.round(o.want * 100) + ')  need ' + o.need.join(',') + '  tries ' + o.tries + ' ' + o.sec.toFixed(0) + 's');
   }
 }

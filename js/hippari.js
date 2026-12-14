@@ -136,6 +136,7 @@
     $('mode-tag').textContent = mode === 'daily' ? '今日の1回 ' + jstDate().slice(5).replace('-', '/') : mode === 'stage' ? '' : 'エンドレス';
     $('warn').className = 'warn';
     $('score-unit').textContent = mode === 'stage' ? '点' : 'へや';
+    $('btn-redo').hidden = mode === 'daily';   // 今日の1回は 1日1回（やり直せない）
     show('play');
     hudKey = '';
     updateHud(true);
@@ -525,26 +526,50 @@
   $('btn-save').onclick = saveImage;
   /* やめる：たしかめ（はい／つづける）→ ステージは ステージえらびへ、エンドレス・今日の1回は タイトルへ。
      ステージは クリアに しない（★は 記録しない）。エンドレス・今日の1回は それまでの へや数を 記録（今日の1回は これで おしまい）。 */
-  var quitOpen = false;
-  function openQuit() {
+  /* やり直す（v2.2）：ステージは 同じ ステージを さいしょから（まだ 打っていなければ すぐ・打ったあとは たしかめ。クリアにも 失敗にも ならない）。
+     エンドレスは たしかめ → ここまでの へや数を 記録して あたらしく はじめる。今日の1回は 1日1回 なので ボタンを 出さない。 */
+  var quitOpen = false, askKind = 'quit';
+  function openQuit() { openAsk('quit'); }
+  function openAsk(kind) {
     if (cur !== 'play' || !sim || sim.over) return;
+    askKind = kind;
     quitOpen = true; hold = null; aim = null; keyAim = null;
-    $('quit-text').textContent = mode === 'stage' ? 'ステージえらびに もどるよ（クリアには ならない）'
+    $('quit-title').textContent = kind === 'redo' ? 'やり直す？' : 'やめる？';
+    $('quit-text').textContent = kind === 'redo'
+      ? (mode === 'stage' ? 'ステージ' + stageNo + 'を さいしょから やり直すよ（クリアにも 失敗にも ならない）'
+        : 'ここまでの ' + sim.rooms + 'へや で おわって、あたらしい エンドレスを はじめるよ')
+      : mode === 'stage' ? 'ステージえらびに もどるよ（クリアには ならない）'
       : mode === 'daily' ? '今日の1回は これで おしまい（' + sim.rooms + 'へや で 記録）。タイトルに もどるよ'
       : 'ここまでの ' + sim.rooms + 'へや で おわって タイトルに もどるよ';
     $('quit-modal').hidden = false;
     $('quit-no').focus();
   }
   function closeQuit() { quitOpen = false; $('quit-modal').hidden = true; last = 0; }
+  function doRedo() {
+    if (!sim || sim.over || mode === 'daily') return;
+    clearTimeout(endTimer);
+    if (mode === 'stage') { sim.over = 'quit'; start('stage', stageNo); return; }
+    sim.over = 'quit';
+    finish('quit', true);   // エンドレス：ここまでの へや数で ベストを くらべる
+    start('normal');
+  }
   function doQuit() {
     closeQuit();
     if (!sim || sim.over) return;
+    if (askKind === 'redo') { doRedo(); return; }
     sim.over = 'quit'; clearTimeout(endTimer);
     var m = mode;
     finish('quit', true);
     show(m === 'stage' ? 'select' : 'title');
   }
+  function onRedo() {
+    if (cur !== 'play' || !sim || sim.over || mode === 'daily') return;
+    // ステージで まだ 1発も 打っていない（とんでいない）なら たしかめ なしで すぐ
+    if (mode === 'stage' && !sim.totalShots && !sim.k.moving) { doRedo(); return; }
+    openAsk('redo');
+  }
   $('btn-quit').onclick = openQuit;
+  $('btn-redo').onclick = onRedo;
   $('quit-yes').onclick = doQuit;
   $('quit-no').onclick = closeQuit;
   $('quit-modal').addEventListener('click', function (e) { if (e.target === this) closeQuit(); });

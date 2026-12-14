@@ -178,6 +178,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sel-tabs button.lock { opacity: .55; }
 .sel-tabs button.lock i { color: #4A5672; }
 .sel-tabs button.on.lock i { color: #fff; }
+@media (max-width: 359px) { .sel-tabs { gap: 3px; } .sel-tabs button { font-size: 12px; letter-spacing: -.03em; padding-left: 1px; padding-right: 1px; } .sel-tabs button i { font-size: 10px; letter-spacing: -.02em; } }
 .sel-note { margin: 0; text-align: center; font-size: 13px; font-weight: 700; color: #4A5672; }
 .goalbar {
   display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: #FFF7D6; border-bottom: 2px solid var(--grout);
@@ -208,6 +209,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* やめる ボタン・たしかめ */
 .iconbtn.quitbtn { color: #C0392B; border-color: #C0392B; background: #fff; white-space: nowrap; }
+.iconbtn.redobtn { color: #1F6FB2; border-color: #1F6FB2; background: #fff; white-space: nowrap; }
+.iconbtn.redobtn[hidden] { display: none; }
+@media (max-width: 359px) { .hud { gap: 6px; padding-left: 8px; padding-right: 8px; } .hud .iconbtn { padding: 0 7px; min-width: 44px; } .hud-score b { font-size: 28px; } }
 .quit-modal { align-items: center; padding: 16px; }
 .quit-modal .sheet { border-radius: 20px; max-width: 340px; padding: 18px; }
 .quit-modal p { text-align: center; font-size: 15px; }
