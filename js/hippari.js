@@ -30,6 +30,7 @@
   function show(name) {
     for (var k in scr) scr[k].hidden = k !== name;
     cur = name;
+    if (quitOpen) closeQuit();
     try { if (K.setPlaying) K.setPlaying(name === 'play'); } catch (e) {}
     if (name === 'play') fit();
     if (name === 'title') { fitHero(); refreshTitle(); }
@@ -128,7 +129,7 @@
     window.__hipStartedAt = performance.now();
   }
 
-  function finish(why) {
+  function finish(why, noShow) {
     if (!sim) return;
     var endless = mode !== 'stage', sc = endless ? sim.rooms : sim.score, prev = best(), nb = endless && sc > prev && sc > 0, stars = 0, prevStars = 0;
     if (nb) store.set('best', sc);
@@ -142,6 +143,7 @@
     }
     lastResult = { score: sc, why: why, mode: mode, stage: stageNo, stars: stars, prevStars: prevStars, newBest: nb, shots: sim.totalShots, left: mode === 'stage' ? sim.left() : 0,
       got: sim.starsGot, combo: sim.maxCombo, rooms: sim.rooms, falls: sim.falls, date: jstDate(), best: Math.max(prev, sc) };
+    if (noShow) return;
     try { lastResult.snap = snapshot(); } catch (e) { lastResult.snap = null; }
     renderResult();
     show('result');
@@ -207,7 +209,7 @@
   }
   var stage = $('stage');
   stage.addEventListener('pointerdown', function (e) {
-    if (!sim || !sim.canShoot()) return;
+    if (!sim || quitOpen || !sim.canShoot()) return;
     e.preventDefault();
     var p = world(e);
     hold = { x: p.x, y: p.y, id: e.pointerId }; keyAim = null;
@@ -231,7 +233,7 @@
   stage.addEventListener('pointercancel', release);
   stage.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   window.addEventListener('keydown', function (e) {
-    if (cur !== 'play' || !sim || !sim.canShoot()) return;
+    if (cur !== 'play' || !sim || quitOpen || !sim.canShoot()) return;
     if (!keyAim) keyAim = { ang: -Math.PI / 2, pow: 0.5 };
     if (e.key === 'ArrowLeft') keyAim.ang -= 0.05;
     else if (e.key === 'ArrowRight') keyAim.ang += 0.05;
@@ -278,6 +280,7 @@
     var dt = last ? Math.min(0.05, (ts - last) / 1000) : 0; last = ts;
     if (document.hidden) return;
     if (cur === 'play' && sim) {
+      if (quitOpen) { drawPlay(); return; }   // たしかめ中は とまる
       acc += dt;
       var n = 0;
       while (acc >= STEP && n < 14) { sim.step(STEP); acc -= STEP; n++; }
@@ -501,10 +504,32 @@
   };
   $('btn-title').onclick = function () { show('title'); };
   $('btn-save').onclick = saveImage;
-  $('btn-quit').onclick = function () {
+  /* やめる：たしかめ（はい／つづける）→ ステージは ステージえらびへ、エンドレス・今日の1回は タイトルへ。
+     ステージは クリアに しない（★は 記録しない）。エンドレス・今日の1回は それまでの へや数を 記録（今日の1回は これで おしまい）。 */
+  var quitOpen = false;
+  function openQuit() {
+    if (cur !== 'play' || !sim || sim.over) return;
+    quitOpen = true; hold = null; aim = null; keyAim = null;
+    $('quit-text').textContent = mode === 'stage' ? 'ステージえらびに もどるよ（クリアには ならない）'
+      : mode === 'daily' ? '今日の1回は これで おしまい（' + sim.rooms + 'へや で 記録）。タイトルに もどるよ'
+      : 'ここまでの ' + sim.rooms + 'へや で おわって タイトルに もどるよ';
+    $('quit-modal').hidden = false;
+    $('quit-no').focus();
+  }
+  function closeQuit() { quitOpen = false; $('quit-modal').hidden = true; last = 0; }
+  function doQuit() {
+    closeQuit();
     if (!sim || sim.over) return;
-    sim.over = 'quit'; clearTimeout(endTimer); finish('quit');
-  };
+    sim.over = 'quit'; clearTimeout(endTimer);
+    var m = mode;
+    finish('quit', true);
+    show(m === 'stage' ? 'select' : 'title');
+  }
+  $('btn-quit').onclick = openQuit;
+  $('quit-yes').onclick = doQuit;
+  $('quit-no').onclick = closeQuit;
+  $('quit-modal').addEventListener('click', function (e) { if (e.target === this) closeQuit(); });
+  window.addEventListener('keydown', function (e) { if (quitOpen && e.key === 'Escape') { e.preventDefault(); closeQuit(); } });
   document.addEventListener('visibilitychange', function () { last = 0; });
 
   /* ---------- キット（?tutorial=1） ---------- */

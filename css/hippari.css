@@ -192,3 +192,10 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .hud-score span#score-unit { font-size: 13px; color: #4A5672; }
 .hud-score span#combo { font-size: 15px; font-weight: 900; color: #E0471F; }
 .goalbar .g-prog { white-space: nowrap; }
+
+/* やめる ボタン・たしかめ */
+.iconbtn.quitbtn { color: #C0392B; border-color: #C0392B; background: #fff; white-space: nowrap; }
+.quit-modal { align-items: center; padding: 16px; }
+.quit-modal .sheet { border-radius: 20px; max-width: 340px; padding: 18px; }
+.quit-modal p { text-align: center; font-size: 15px; }
+.quit-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 6px; }

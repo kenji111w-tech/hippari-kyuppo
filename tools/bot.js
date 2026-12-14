@@ -1,6 +1,7 @@
-/* ひっぱりキュッポ：調整用の自動プレイ（node tools/bot.js [stages|endless|all] [たねの数] [から] [まで]）
+/* ひっぱりキュッポ：調整用の自動プレイ（node tools/bot.js [stages|endless|all|oneshot] [たねの数] [から] [まで]）
    random：でたらめな向き・強さ / greedy：向き48×強さ4 の192通りを 止まるまで先読みして いちばん良いもの。
-   どちらも 人の手のぶれ（向き ±0.012・強さ ±2%）を たねで入れる。LIMIT=0 で 打てる数なし（何発でクリアするか）。 */
+   どちらも 人の手のぶれ（向き ±0.012・強さ ±2%）を たねで入れる。LIMIT=0 で 打てる数なし（何発でクリアするか）。
+   oneshot：スタート台から 1発で クリアできる 向き・強さを さがす（NA1×NP1 通り・ぶれなし）。 */
 'use strict';
 global.window = global;
 var path = require('path'), root = path.join(__dirname, '..');
@@ -11,7 +12,7 @@ var NA = +(process.env.NA || 48), POWS = (process.env.POWS || '0.2,0.45,0.7,1').
 
 function runOut(c) {
   var n = 0;
-  while ((c.k.moving || c.k.fall) && n < 240 * 7) { c.step(DT); n++; }
+  while ((c.k.moving || c.k.fall) && n < 240 * 10) { c.step(DT); n++; }
 }
 function objectives(s) {
   var o = [], g = s.goal;
@@ -66,11 +67,34 @@ function play(def, seed, kind, maxShots) {
   }
   return { over: s.over || 'time', shots: s.totalShots, score: s.score, rooms: s.rooms };
 }
-module.exports = { play: play, greedy: greedy };
+/* 1発クリア（一筆書き）を さがす：スタート台から 向き NA1 × 強さ NP1 を ぶれなしで ためす */
+function oneShot(def) {
+  var NA1 = +(process.env.NA1 || 720), NP1 = +(process.env.NP1 || 20), s = new S.Sim({ seed: 1, stage: def }), hits = 0, first = null;
+  for (var i = 0; i < NA1; i++) {
+    for (var j = 1; j <= NP1; j++) {
+      var ang = i / NA1 * Math.PI * 2, pow = j / NP1, c = s.clone(); c.probe = true; c.ev = {};
+      c.shoot(ang, pow); runOut(c);
+      if (c.goalDone()) { hits++; if (!first) first = [ang, pow]; }
+    }
+  }
+  return { hits: hits, n: NA1 * NP1, first: first };
+}
+module.exports = { play: play, greedy: greedy, oneShot: oneShot };
 
 if (require.main === module) {
   var what = process.argv[2] || 'all', N = +(process.argv[3] || 6), from = +(process.argv[4] || 1), to = +(process.argv[5] || 30);
   var kinds = (process.env.KINDS || 'greedy,random').split(',');
+  if (what === 'oneshot') {
+    var none = [];
+    ST.list.forEach(function (st, i) {
+      if (i + 1 < from || i + 1 > to) return;
+      var r = oneShot(ST.room(i));
+      if (!r.hits) none.push(i + 1);
+      console.log(('  ' + (i + 1)).slice(-2) + ' ' + ST.goalText(st.goal) + '  1発クリア ' + r.hits + '/' + r.n + (r.first ? '  例 向き ' + (r.first[0] * 180 / Math.PI).toFixed(1) + '° 強さ ' + r.first[1].toFixed(2) : ''));
+    });
+    console.log('1発クリアが 見つからない: ' + (none.join(',') || 'なし'));
+    return;
+  }
   if (what === 'endless' || what === 'all') {
     kinds.forEach(function (kind) {
       var res = [];

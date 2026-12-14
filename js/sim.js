@@ -1,15 +1,16 @@
 /* ひっぱりキュッポ：物理（上から見た へや・はね返り・しかけ）とルール・へやの描画。DOM にはさわらない
-   自前の決まった物理（1/240秒きざみ・同じたね＋同じ操作なら同じ結果）。強めのブレーキで すぐ止まる。 */
+   自前の決まった物理（1/240秒きざみ・同じたね＋同じ操作なら同じ結果）。よわい ブレーキで 長く すべり（一筆書き）、おそくなったら すっと止まる。 */
 (function () {
   'use strict';
   var A = window.HippariArt;
   var W = 360, H = 560, M = 12;                 // へや：内がわは x 12〜348・y 12〜548
   var R = 14;                                   // キュッポの半径
   var PULL_MIN = 16, PULL_MAX = 120;            // ひっぱる長さ（ゲームの長さ）
-  var VMIN = 170, VMAX = 1000;                  // 速さ【仮決め】
-  var DAMP_K = 1.0, DAMP_F = 230, STOP_V = 10;  // ブレーキ（速さ比例＋いつも）【仮決め】
-  var LATE_T = 4, LATE_K = 7, HARD_T = 6;       // 4秒すぎたら 強いブレーキ
-  var E_WALL = 0.7, KEEP = 0.9, E_TARGET = 0.75;
+  var VMIN = 170, VMAX = 1200, VCAP = 1300;     // 速さ【仮決め】（VCAP：かぜ などで これより速くならない）
+  var DAMP_K = 0.1, DAMP_F = 50;                // よわい ブレーキ（速さ比例＋いつも）＝長く すべる【仮決め】
+  var SLOW_V = 200, SLOW_F = 600, STOP_V = 10;  // 速さ 200 を下まわったら 強い ブレーキで すっと止まる
+  var LATE_T = 7, LATE_K = 3, HARD_T = 9;       // 7秒すぎたら もっと強いブレーキ（ぽよん台も 弱まる）
+  var E_WALL = 0.9, KEEP = 0.97, E_TARGET = 0.9;
   var PAD_V = 560, BREAK_V = 240, BREAK_KEEP = 0.7, WIND_A = 650;
   var STAR_R = 11, TARGET_R = 13, SWITCH_R = 12, FLAG_R = 14, HOLE_IN = 5;
   var STAR_PTS = 100, TARGET_PTS = 150, BREAK_PTS = 30, FLAG_PTS = 300, LEFT_PTS = 200;
@@ -216,7 +217,7 @@
         var vn2 = k.vx * nx + k.vy * ny;
         if (vn2 < 0) {
           if (!this.firstHit) this.firstHit = { x: k.x, y: k.y };
-          var out = Math.max(-vn2, PAD_V);
+          var out = this.k.ft > LATE_T ? -vn2 * E_WALL : Math.max(-vn2, PAD_V);
           k.vx = k.vx - vn2 * nx + out * nx; k.vy = k.vy - vn2 * ny + out * ny;
           if (this.firstHit && this.firstHit.vx == null) { this.firstHit.vx = k.vx; this.firstHit.vy = k.vy; }
           this.contact = true; q.fl = 1; k.squash = 0.8; k.sqa = Math.atan2(ny, nx);
@@ -338,7 +339,8 @@
     }
     var sp = Math.hypot(k.vx, k.vy);
     if (sp > 0) {
-      var dec = (DAMP_K * sp + DAMP_F) * dt + (k.ft > LATE_T ? LATE_K * sp * dt : 0);
+      var dec = (DAMP_K * sp + (sp < SLOW_V ? SLOW_F : DAMP_F)) * dt + (k.ft > LATE_T ? LATE_K * sp * dt : 0);
+      if (sp - dec > VCAP) dec = sp - VCAP;
       var ns = Math.max(0, sp - dec), sc = ns / sp; k.vx *= sc; k.vy *= sc; sp = ns;
     }
     k.x += k.vx * dt; k.y += k.vy * dt;
@@ -533,6 +535,6 @@
   window.HippariSim = {
     Sim: Sim, W: W, H: H, M: M, R: R, PULL_MIN: PULL_MIN, PULL_MAX: PULL_MAX, VMIN: VMIN, VMAX: VMAX, STOP_V: STOP_V,
     rng: rng, hashStr: hashStr, fromPull: fromPull, speedOf: speedOf, genRoom: genRoom, roomShots: roomShots, roomHoles: roomHoles,
-    LATE_T: LATE_T, HARD_T: HARD_T, BREAK_V: BREAK_V, PAD_V: PAD_V
+    LATE_T: LATE_T, HARD_T: HARD_T, SLOW_V: SLOW_V, VCAP: VCAP, BREAK_V: BREAK_V, PAD_V: PAD_V
   };
 })();

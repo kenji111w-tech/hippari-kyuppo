@@ -105,8 +105,8 @@ with sync_playwright() as p:
     st = simv(pg, '({n:s.shots, vx:s.k.vx, vy:s.k.vy, m:s.k.moving})')
     ok(st['n'] == 1 and st['m'], 'はなすと 1発 飛ぶ', st)
     ok(st['vx'] < -20 and st['vy'] < -20 and abs(st['vy'] / st['vx'] - 1.5) < 0.2, 'ずらした向き（右下）の はんたい（左上）へ 飛ぶ', st)
-    pg.wait_for_timeout(2600)
-    ok(not simv(pg, 's.k.moving') and simv(pg, 's.canShoot()'), '数回 はね返って 止まり、次を打てる')
+    pg.wait_for_function('!__hip.sim().k.moving && !__hip.sim().k.fall && !__hip.sim().roomT', timeout=11000); pg.wait_for_timeout(50)
+    ok(not simv(pg, 's.k.moving') and simv(pg, 's.canShoot()'), '長く はね返って 止まり、次を打てる')
     # 短すぎると 取り消し
     pull(pg, 100, 300, 6, 8); pg.wait_for_timeout(50)
     ok(simv(pg, 's.shots') == 1, 'ずらしが 短いと 取り消し（打った数に数えない）')
@@ -128,13 +128,25 @@ with sync_playwright() as p:
     r = run(pg, '''const s=mk({}); s.k.x=180; s.k.y=300; s.shoot(0, 0.6); const v0=s.k.vx; let flip=null;
       for(let i=0;i<240*3 && s.k.moving;i++){ s.step(1/240); if(flip==null && s.k.vx<0) flip={vx:s.k.vx, x:s.k.x}; }
       return {v0, flip};''')
-    ok(r['flip'] and r['flip']['vx'] < 0 and abs(r['flip']['vx']) < r['v0'] * 0.75, 'かべで はね返る（はね返り 0.7・速さが へる）', r)
+    ok(r['flip'] and r['flip']['vx'] < 0 and r['v0'] * 0.8 < abs(r['flip']['vx']) < r['v0'] * 0.93, 'かべで はね返る（はね返り 0.9・少し 速さが へる）', r)
+    r = run(pg, '''const out=[]; for(let i=0;i<24;i++){ const s=mk({}); s.k.x=180; s.k.y=i%2?280:500; let nb=0; const ob=s.bounce; s.bounce=function(h,e,a,b){const v=ob.call(this,h,e,a,b); if(v>0) nb++; return v;};
+        s.shoot(i/24*6.283+0.013, 1); let t=0, slow=null; while(s.k.moving&&t<12){ s.step(1/240); t+=1/240; if(slow==null && Math.hypot(s.k.vx,s.k.vy)<S.SLOW_V) slow=t; } out.push([t, nb, t-slow]); }
+      const av=(j)=>out.reduce((a,b)=>a+b[j],0)/out.length; return {t:av(0), nb:av(1), tail:Math.max(...out.map(o=>o[2])), tmax:Math.max(...out.map(o=>o[0]))};''')
+    ok(4 <= r['t'] <= 6.5 and r['nb'] >= 7.5 and r['tail'] < 0.4, 'いちばん強く打つと 長く すべる（一筆書き）：平均 %.1f 秒・はね返り %.1f 回・おそくなってから %.2f 秒で止まる' % (r['t'], r['nb'], r['tail']), r)
+    r = run(pg, '''const R=S.rng(11); let bad=0, vmax=0;
+      for(let k=0;k<120;k++){ const d=k%2?HippariStages.room(k%30):S.genRoom(1+k%30, S.rng(k)); const s=new S.Sim({seed:k+1, stage:d}); s.shoot(R()*6.283, R()<0.6?1:R()); let t=0;
+        while((s.k.moving||s.k.fall)&&t<10){ s.step(1/240); t+=1/240; if(!s.k.moving) continue; vmax=Math.max(vmax, Math.hypot(s.k.vx,s.k.vy));
+          if(s.k.x<S.M||s.k.x>S.W-S.M||s.k.y<S.M||s.k.y>S.H-S.M) bad++;
+          for(const q of s.rects){ if(q.alive && q.kind!=='wall' && s.k.x>q.x+2 && s.k.x<q.x+q.w-2 && s.k.y>q.y+2 && s.k.y<q.y+q.h-2) bad++; } } }
+      return {bad, vmax};''')
+    ok(r['bad'] == 0 and r['vmax'] <= 1300.5, 'いちばん速くても かべ・箱を すりぬけない（120発・最大の速さ %.0f）' % r['vmax'], r)
+    S_HARD = pg.evaluate('HippariSim.HARD_T') + 0.01
     r = run(pg, '''const R=S.rng(5), out=[], drift=[];
       for(let k=0;k<60;k++){ const s=new S.Sim({seed:k+1, stage:HippariStages.room(k%30)}); s.k.x=60+R()*240; s.k.y=60+R()*440;
-        s.shoot(R()*6.283, R()<0.4?1:R()); const t=go(s,10); out.push(t);
+        s.shoot(R()*6.283, R()<0.4?1:R()); const t=go(s,15); out.push(t);
         const x=s.k.x, y=s.k.y; for(let i=0;i<480;i++) s.step(1/240); drift.push(Math.hypot(s.k.x-x, s.k.y-y)); }
       return {max:Math.max(...out), avg:out.reduce((a,b)=>a+b)/out.length, drift:Math.max(...drift)};''')
-    ok(r['max'] <= 4.6, '60発（30ステージ・でたらめ）で 毎回 %.2f 秒以内に止まる（平均 %.2f 秒・4.6秒以内）' % (r['max'], r['avg']), r)
+    ok(r['max'] <= S_HARD, '60発（30ステージ・でたらめ）で 毎回 %.2f 秒以内に止まる（平均 %.2f 秒・%g 秒以内）' % (r['max'], r['avg'], S_HARD), r)
     ok(r['drift'] < 1e-9, '止まったあと ぷるぷる しない（2秒で %.6f）' % r['drift'], r)
     r = run(pg, '''const s=mk({blocks:[[12,150,336,20]]}); s.k.x=180; s.k.y=400; const P=s.predict(-Math.PI/2, 0.8);
       s.shoot(-Math.PI/2, 0.8); while(s.k.moving && !s.firstHit) s.step(1/240); return {p:P.hit, a:s.firstHit};''')
@@ -145,10 +157,10 @@ with sync_playwright() as p:
     ok(r == [0, False, 0], 'コンボのお題：1回で 2つに足りないと ★が もどる', r)
     r = run(pg, '''const s=mk({holes:[[180,300,24]], stars:[[60,60]]}); s.shoot(-Math.PI/2, 0.8); go(s); return [s.falls, s.k.x, s.k.y, s.k.moving, s.shots, s.canShoot()];''')
     ok(r == [1, 180, 480, False, 1, True], 'あなに落ちると その1回は終わり、スタート台へ もどる', r)
-    r = run(pg, '''const a=mk({breaks:[[12,200,336,20]]}); a.shoot(-Math.PI/2, 1); go(a); const b=mk({breaks:[[12,380,336,20]]}); b.shoot(-Math.PI/2, 0.02); go(b);
-      return [a.breaksN, a.k.y<200, b.breaksN, b.k.y>400];''')
+    r = run(pg, '''const a=mk({breaks:[[12,200,336,20]]}); a.shoot(-Math.PI/2, 1); let my=999; while(a.k.moving){ a.step(1/240); my=Math.min(my, a.k.y); } const b=mk({breaks:[[12,380,336,20]]}); b.shoot(-Math.PI/2, 0.02); go(b);
+      return [a.breaksN, my<200, b.breaksN, b.k.y>400];''')
     ok(r == [1, True, 0, True], 'われる箱：強く当てると われて つきぬける・弱いと はね返る', r)
-    r = run(pg, '''const s=mk({sw:[[180,300,0]], gates:[[12,150,336,18,0]]}); s.shoot(-Math.PI/2, 1); go(s); return [s.switches[0].on, s.rects.filter(r=>r.kind==='gate')[0].alive, s.k.y<150];''')
+    r = run(pg, '''const s=mk({sw:[[180,300,0]], gates:[[12,150,336,18,0]]}); s.shoot(-Math.PI/2, 1); let my=999; while(s.k.moving){ s.step(1/240); my=Math.min(my, s.k.y); } return [s.switches[0].on, s.rects.filter(r=>r.kind==='gate')[0].alive, my<150];''')
     ok(r == [True, False, True], 'スイッチに ふれると とびらが 消える', r)
     r = run(pg, '''const s=mk({movers:[[100,200,60,18,80,0,2]]}); const x0=s.rects[4].x; for(let i=0;i<480;i++) s.step(1/240); const x1=s.rects[4].x;
       s.k.x=40; s.k.y=480; s.shoot(0, 0.5); for(let i=0;i<60;i++) s.step(1/240); return [x0, x1, s.rects[4].x];''')
@@ -208,6 +220,38 @@ with sync_playwright() as p:
     pg.evaluate('__hip.start("normal")'); pg.wait_for_timeout(100)
     pg.evaluate('__hip.finish("quit")'); pg.wait_for_timeout(200)
     ok(pg.evaluate("localStorage.getItem('hippari.best')") == '12', '低い点では 自己ベストは変わらない')
+    ok(not errs, 'エラー 0', errs)
+    ctx.close()
+
+    print('[やめる（たしかめ つき）]')
+    ctx, pg, errs = open_page(b)
+    pg.evaluate("localStorage.setItem('hippari.stars', JSON.stringify({1:3,2:2}))")
+    pg.evaluate('__hip.start("stage", 3)'); pg.wait_for_timeout(200)
+    bq = pg.locator('#btn-quit').bounding_box(); gb = pg.locator('#goalbar').bounding_box()
+    ok(pg.is_visible('#btn-quit') and 'やめる' in pg.inner_text('#btn-quit') and bq['y'] + bq['height'] <= gb['y'] + 1 and gb['y'] - (bq['y'] + bq['height']) < 20,
+       'ゲーム中 お題の帯の すぐ上に「やめる」ボタン', [pg.inner_text('#btn-quit'), bq, gb])
+    pull(pg, 270, 480, 0, 90); pg.wait_for_timeout(150)
+    pg.click('#btn-quit'); pg.wait_for_timeout(100)
+    ok(pg.is_visible('#quit-modal') and 'やめる？' in pg.inner_text('#quit-modal') and pg.is_visible('#quit-yes') and pg.is_visible('#quit-no'), '「やめる」→ たしかめ（はい／つづける）が出る', pg.inner_text('#quit-modal'))
+    t0 = simv(pg, '[s.t, s.k.x, s.k.y]'); pg.wait_for_timeout(300); t1 = simv(pg, '[s.t, s.k.x, s.k.y]')
+    ok(t0 == t1, 'たしかめの間は ゲームが止まる', [t0, t1])
+    pg.click('#quit-no'); pg.wait_for_timeout(250)
+    ok(not pg.is_visible('#quit-modal') and screen(pg) == 'play' and simv(pg, 's.t') > t1[0], '「つづける」で もどって 続きが動く')
+    pg.click('#btn-quit'); pg.wait_for_timeout(100); pg.click('#quit-yes'); pg.wait_for_timeout(250)
+    ok(screen(pg) == 'select' and not pg.is_visible('#quit-modal'), 'ステージで「はい」→ ステージえらびへ', screen(pg))
+    ok(pg.evaluate("JSON.parse(localStorage.getItem('hippari.stars'))") == {'1': 3, '2': 2}, 'やめても クリアには ならない（★の記録は そのまま）', pg.evaluate("localStorage.getItem('hippari.stars')"))
+    pg.evaluate("localStorage.setItem('hippari.best','5')")
+    pg.evaluate('__hip.start("normal")'); pg.wait_for_timeout(150)
+    pg.click('#btn-quit'); pg.wait_for_timeout(100)
+    ok('タイトル' in pg.inner_text('#quit-text'), 'エンドレス：たしかめに「タイトルに もどる」', pg.inner_text('#quit-text'))
+    pg.click('#quit-yes'); pg.wait_for_timeout(250)
+    ok(screen(pg) == 'title' and pg.evaluate("localStorage.getItem('hippari.best')") == '5', 'エンドレスで「はい」→ タイトルへ（ベストは そのまま）', screen(pg))
+    pg.click('#btn-daily'); pg.wait_for_timeout(150)
+    pg.click('#btn-quit'); pg.wait_for_timeout(100)
+    ok('おしまい' in pg.inner_text('#quit-text'), '今日の1回：やめると 今日の分は おしまい と出る', pg.inner_text('#quit-text'))
+    pg.click('#quit-yes'); pg.wait_for_timeout(250)
+    ok(screen(pg) == 'title' and pg.evaluate("JSON.parse(localStorage.getItem('hippari.daily')).done") is True and pg.evaluate("document.getElementById('btn-daily').classList.contains('done')"),
+       '今日の1回で「はい」→ タイトルへ・今日の記録（1日1回）', pg.inner_text('#daily-sub'))
     ok(not errs, 'エラー 0', errs)
     ctx.close()
 
@@ -317,7 +361,8 @@ with sync_playwright() as p:
     # まっすぐ上へ：★2つ（2コンボ）
     pull(pg, 180, 300, 0, 80, release=False); pg.wait_for_timeout(100)
     pg.screenshot(path=str(SHOTS / 'play.png'))
-    pg.mouse.up(); pg.wait_for_timeout(2600)
+    pg.mouse.up(); pg.wait_for_timeout(100)
+    pg.wait_for_function('!__hip.sim().k.moving && !__hip.sim().k.fall', timeout=11000); pg.wait_for_timeout(50)
     ok(pg.inner_text('#goal-left') == str(lim - 1) and simv(pg, 's.starsGot') == 2, '打つと のこり数がへる・まっすぐ上の ★2つが とれる', [pg.inner_text('#goal-left'), simv(pg, 's.starsGot')])
     ok(pg.inner_text('#goal-prog') == '★2/3', '帯の進み ★2/3', pg.inner_text('#goal-prog'))
     pg.evaluate('(()=>{const s=__hip.sim(); const q=s.stars.find(q=>!q.got); s.k.x=q.x; s.k.y=q.y+80;})()')

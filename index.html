@@ -52,7 +52,7 @@
 <!-- ゲーム中 -->
 <section class="screen play" id="scr-play" data-kyuppo-play hidden>
   <div class="hud">
-    <button class="iconbtn" id="btn-quit" aria-label="中断">中断</button>
+    <button class="iconbtn quitbtn" id="btn-quit" aria-label="やめる">✕ やめる</button>
     <div class="hud-score"><b id="score">0</b><span id="score-unit">点</span><span id="combo"></span></div>
     <button class="iconbtn" id="btn-sound2" aria-label="音のオンオフ">音</button>
   </div>
@@ -88,6 +88,18 @@
     <button class="btn small" id="btn-select" hidden>ステージえらび</button>
   </div>
 </section>
+
+<!-- やめる？ -->
+<div class="modal quit-modal" id="quit-modal" hidden role="dialog" aria-modal="true" aria-labelledby="quit-title">
+  <div class="sheet">
+    <h2 id="quit-title">やめる？</h2>
+    <p id="quit-text"></p>
+    <div class="quit-actions">
+      <button class="btn small" id="quit-yes">はい</button>
+      <button class="btn primary" id="quit-no">つづける</button>
+    </div>
+  </div>
+</div>
 
 <!-- 遊び方 -->
 <div class="modal" id="tut" hidden role="dialog" aria-modal="true" aria-labelledby="tut-title">
