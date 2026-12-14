@@ -1,4 +1,4 @@
-/* ひっぱりキュッポ：ダンジョン（v3・まとまり 1〜2）。DOM には さわらない（物理・ルール・へや作り・描画）
+/* ひっぱりキュッポ：ダンジョン（v3・まとまり 1〜3）。DOM には さわらない（物理・ルール・へや作り・描画）
    DSim は Sim（js/sim.js）を 引きつぐ。ステージ・エンドレスの Sim は そのまま。
    1ターン＝ 自分の 1発 → 止まって 0.3秒 → テキの番（カウント −1・0 で こうげき・うごく）。
    パワー：うちだし 1、かべ・箱・とびら・うごく箱・われる箱 +1、ぽよん台 +2、上限 5。テキに 当てると パワー ぶん ダメージ（へらない）。
@@ -26,6 +26,21 @@
   };
   var ORDER = ['pomu', 'toge', 'ponpo', 'fuwa', 'kachi', 'sumo', 'mirror'];
   var STRONG_FROM = 9, STRONG_P = 0.15, MAX_ENEMIES = 6;
+
+  /* ---------- ちから（まとまり 3：はじめの 8しゅ）【数字は 仮決め・spec 6.2】 ----------
+     rar：n＝ふつう・r＝レア・s＝すごい。eff(Lv)：その Lv の ききめ（カードには「つぎの Lv」だけ 書く） */
+  var POWERS = {
+    spring: { name: 'はずみ上手', rar: 'n', max: 3, ic: '弾', eff: function (l) { return 'パワーの 上限 <b>' + (5 + 2 * (l - 1)) + ' → ' + (5 + 2 * l) + '</b>'; } },
+    rocket: { name: 'ロケットスタート', rar: 'n', max: 3, ic: '発', eff: function (l) { return 'うちだしの パワー <b>' + l + ' → ' + (l + 1) + '</b>'; } },
+    round: { name: 'まるまる', rar: 'n', max: 3, ic: '丸', eff: function (l) { return 'からだが 大きく <b>' + (14 + 3 * (l - 1)) + ' → ' + (14 + 3 * l) + '</b>。当たりやすい'; } },
+    tough: { name: 'かたい からだ', rar: 'n', max: 4, ic: '♥', eff: function (l) { return '最大ハート <b>+1</b>・ハート <b>+1</b>'; } },
+    magnet: { name: 'どんぐりじしゃく', rar: 'n', max: 3, ic: '磁', eff: function (l) { return 'まわり <b>' + [0, 60, 100, 150][l] + '</b> の どんぐりを すいよせる'; } },
+    pierce: { name: 'つらぬき', rar: 'r', max: 3, ic: '貫', eff: function (l) { return 'テキで はね返らず <b>つきぬける</b>（1発で ' + l + '体まで）'; } },
+    crit: { name: 'かいしん', rar: 'r', max: 3, ic: '会', eff: function (l) { return '<b>' + (20 + 15 * (l - 1)) + '%</b> で ダメージ <b>×2</b>'; } },
+    comet: { name: 'ほうき星', rar: 's', max: 1, ic: '星', eff: function (l) { return 'かべの はね返りで パワー <b>+2</b>・上限 <b>+3</b>'; } }
+  };
+  var POW_ORDER = ['spring', 'rocket', 'round', 'tough', 'magnet', 'pierce', 'crit', 'comet'];
+  var RARITY = { n: 0.65, r: 0.28, s: 0.07 }, REROLLS = 1;
   function mix(seed, tag) { return S.hashStr((seed >>> 0) + ':' + tag); }
   function budget(f) { return 2 + Math.floor(f * 0.7); }
   function hpAt(base, f) { return Math.max(1, Math.round(base * (1 + 0.07 * (f - 1)))); }
@@ -195,7 +210,10 @@
     this.acorns = Object.assign({ enemy: 0, box: 0, floor: 0 }, o.acorns || {});
     this.kills = o.kills || 0;
     this.turns = o.turns || 0;
-    this.pwCap = PW_CAP;
+    this.pows = Object.assign({}, o.pows || {});   // もっている ちから { id: Lv }
+    this.picks = (o.picks || []).slice();          // とった じゅん（バーの アイコン）
+    this.rerolls = o.rerolls == null ? REROLLS : o.rerolls;
+    this.applyPows();
     this.dungeon = true;
     var seed = (o.seed >>> 0) || 1;
     Sim.call(this, { seed: seed, events: o.events, stage: o.def || genFloor(seed, this.floor) });
@@ -211,6 +229,8 @@
     });
     this.drops = [];
     this.dropRand = rng(mix(this.seed, 'drop' + (d.floor || this.floor)));
+    this.critRand = rng(mix(this.seed, 'crit' + (d.floor || this.floor)));
+    this.shotNo = this.shotNo || 0; this.pierceLeft = 0;
     this.turn = 0; this.pw = 1; this.phase = null; this.cleared = false; this.fellNow = false; this.hurtT = 0; this.lastAttack = null;
   };
   DSim.prototype.alive = function () { return this.enemies.filter(function (e) { return !e.dead; }); };
@@ -218,8 +238,38 @@
   DSim.prototype.canShoot = function () { return Sim.prototype.canShoot.call(this) && !this.phase && !this.cleared; };
   DSim.prototype.shoot = function (ang, pow) {
     if (!Sim.prototype.shoot.call(this, ang, pow)) return false;
-    this.pw = 1;
+    this.pw = Math.min(this.pwCap, 1 + this.lv('rocket'));   // ロケットスタート
+    this.pierceLeft = this.lv('pierce'); this.shotNo = (this.shotNo || 0) + 1;
     return true;
+  };
+  /* ---------- ちから ---------- */
+  DSim.prototype.lv = function (id) { return this.pows[id] || 0; };
+  DSim.prototype.applyPows = function () {
+    this.pwCap = PW_CAP + 2 * this.lv('spring') + 3 * this.lv('comet');
+    this.kr = R + 3 * this.lv('round');
+    this.magnetR = [0, 60, 100, 150][this.lv('magnet')] || 0;
+  };
+  /* ちからを 1つ とる（Lv +1）。かたい からだ：最大ハート +1・ハート +1 */
+  DSim.prototype.takePow = function (id) {
+    var P = POWERS[id]; if (!P || this.lv(id) >= P.max) return false;
+    this.pows[id] = this.lv(id) + 1;
+    if (this.picks.indexOf(id) < 0) this.picks.push(id);
+    if (id === 'tough') { this.heartsMax = Math.min(HEARTS_MAX, this.heartsMax + 1); this.hearts = Math.min(this.heartsMax, this.hearts + 1); }
+    this.applyPows();
+    return true;
+  };
+  /* カード 3まい：たね＋1000＋フロア（＋えらびなおしの 回数）で 決まる。同じ ちからは かぶらない・最大 Lv は 出ない */
+  DSim.prototype.cards = function (n) {
+    var r = rng(mix(this.seed, 'card' + (1000 + this.floor) + ':' + (n || 0))), self = this, out = [];
+    var open = POW_ORDER.filter(function (id) { return self.lv(id) < POWERS[id].max; });
+    for (var i = 0; i < 3 && open.length; i++) {
+      var x = r(), rar = x < RARITY.n ? 'n' : x < RARITY.n + RARITY.r ? 'r' : 's';
+      var pool = open.filter(function (id) { return POWERS[id].rar === rar; });
+      if (!pool.length) pool = open;
+      var id = pool[Math.floor(r() * pool.length)];
+      out.push(id); open.splice(open.indexOf(id), 1);
+    }
+    return out;
   };
   DSim.prototype.powerUp = function (n) {
     if (this.ghost) return;
@@ -231,7 +281,7 @@
 
   /* あたり：Sim.collide と 同じ＋テキの まる・パワー */
   DSim.prototype.collide = function () {
-    var k = this.k, i, h, q, dx, dy, d, nx, ny;
+    var R = this.kr, k = this.k, i, h, q, dx, dy, d, nx, ny;
     for (var it = 0; it < 2; it++) {
       for (i = 0; i < this.rects.length; i++) {
         q = this.rects[i]; if (!q.alive) continue;
@@ -250,7 +300,7 @@
           }
         }
         var imp = q.kind === 'move' ? this.bounce(h, S.E_WALL, q.vx, q.vy) : this.bounce(h, S.E_WALL);
-        if (imp > BOUNCE_MIN) this.powerUp(1);
+        if (imp > BOUNCE_MIN) this.powerUp(this.lv('comet') ? 2 : 1);   // ほうき星：かべ・箱で +2
         if (imp > 80 && this.ev.wall && !this.ghost) this.ev.wall(imp);
       }
       for (i = 0; i < this.enemies.length; i++) {
@@ -260,11 +310,17 @@
         nx = dx / d; ny = dy / d;
         var sp = Math.hypot(k.vx, k.vy), vn = k.vx * nx + k.vy * ny, app = vn < 0;
         if (app && this.probe && sp >= HIT_V) this.reach[q.id] = 1;
+        if (q.pierced === this.shotNo && !this.probe) continue;   // つらぬき中：とおりぬける
         if (app && !this.ghost && !this.probe && this.t - q.lastHit >= HIT_CD) {
           q.lastHit = this.t;
           if (sp < HIT_V) this.say(q.x, q.y - 22, '…', '#4A5672');
           else if (this.shielded(q, nx, ny)) { this.say(q.x, q.y - 24, 'カキン', '#4A5672'); q.fl = 0.6; if (this.ev.clang) this.ev.clang(q); }
-          else if (this.damage(q, this.pw)) continue;   // たおした：その場で きえる（キュッポは そのまま すべる）
+          else {
+            var pier = this.pierceLeft > 0 && q.t !== 'mirror' && sp >= HIT_V;
+            if (pier) { this.pierceLeft--; q.pierced = this.shotNo; }
+            if (this.damage(q, this.hitDmg(q))) continue;   // たおした：その場で きえる（キュッポは そのまま すべる）
+            if (pier) continue;                              // つらぬき：はね返らない
+          }
         }
         if (q.t === 'mirror') {   // ハネカエル：ぽよん台と 同じく はじく（パワー +1）
           k.x += nx * (R + q.r - d); k.y += ny * (R + q.r - d);
@@ -312,6 +368,12 @@
     this.checkClear();
     return true;
   };
+  /* 当てた ダメージ：パワー（かいしん：20%＋15%×(Lv−1) で ×2） */
+  DSim.prototype.hitDmg = function (q) {
+    var c = this.lv('crit'), dmg = this.pw;
+    if (c && this.critRand() < 0.2 + 0.15 * (c - 1)) { dmg *= 2; this.say(q.x, q.y - 44, 'かいしん！', '#B88F0C'); if (this.ev.crit) this.ev.crit(q); }
+    return dmg;
+  };
   DSim.prototype.blast = function (e) {
     var T = ETYPES.ponpo, self = this;
     e.boom = 1;
@@ -333,7 +395,7 @@
     }
   };
   DSim.prototype.triggers = function () {
-    var k = this.k, i, q;
+    var R = this.kr, k = this.k, i, q;
     for (i = 0; i < this.holes.length; i++) {
       q = this.holes[i];
       if (Math.hypot(k.x - q.x, k.y - q.y) < q.r - S.HOLE_IN) {
@@ -346,7 +408,9 @@
     if (this.ghost) return;
     for (i = 0; i < this.drops.length; i++) {
       q = this.drops[i]; if (q.got) continue;
-      if (Math.hypot(k.x - q.x, k.y - q.y) < R + ACORN_R) { this.pick(q); }
+      var dd = Math.hypot(k.x - q.x, k.y - q.y);
+      if (this.magnetR && dd < this.magnetR + R && dd > 1) { var mv = Math.min(dd, 6); q.x += (k.x - q.x) / dd * mv; q.y += (k.y - q.y) / dd * mv; dd -= mv; }   // どんぐりじしゃく（1/240秒に 6 ＝ 速さ 1440）
+      if (dd < R + ACORN_R) { this.pick(q); }
     }
     this.checkClear();
   };
@@ -438,7 +502,7 @@
     return true;
   };
   DSim.prototype.spotFree = function (e, x, y, gap) {
-    var er = e.r, k = this.k, i, q;
+    var R = this.kr, er = e.r, k = this.k, i, q;
     if (x < M + er + 2 || x > W - M - er - 2 || y < M + er + 2 || y > H - M - er - 2) return false;
     for (i = 0; i < this.rects.length; i++) { q = this.rects[i]; if (q.alive && q.kind !== 'wall' && S.hitRect(x, y, er + 3, q)) return false; }
     for (i = 0; i < this.holes.length; i++) { q = this.holes[i]; if (Math.hypot(x - q.x, y - q.y) < q.r + er + 2) return false; }
@@ -448,7 +512,7 @@
     return true;
   };
   DSim.prototype.moveEnemy = function (e, r) {
-    var k = this.k, T = ETYPES[e.t];
+    var R = this.kr, k = this.k, T = ETYPES[e.t];
     e.look = Math.atan2(k.y - e.y, k.x - e.x);
     if (e.t === 'kachi') {   // 2ターンごとに キュッポの ほうを 向く
       e.tcd--;
@@ -510,7 +574,8 @@
     return c;
   };
   DSim.prototype.saveData = function () {
-    return { v: 1, seed: this.seed, floor: this.floor, hearts: this.hearts, heartsMax: this.heartsMax, acorns: Object.assign({}, this.acorns), kills: this.kills, turns: this.turns };
+    return { v: 1, seed: this.seed, floor: this.floor, hearts: this.hearts, heartsMax: this.heartsMax, acorns: Object.assign({}, this.acorns), kills: this.kills, turns: this.turns,
+      pows: Object.assign({}, this.pows), picks: this.picks.slice(), rerolls: this.rerolls };
   };
   DSim.prototype.score = 0;
   DSim.prototype.runScore = function () { return this.floor * 100 + this.kills * 10 + this.hearts * 50 - this.turns * 2; };
@@ -693,6 +758,59 @@
     g.fillStyle = warn ? '#fff' : bc ? bc[1] : INK; g.font = '800 15px ' + NUM; g.textAlign = 'center'; g.textBaseline = 'middle';
     g.fillText(String(e.cnt), bx, by + 1);
   }
+  /* ちからの 絵（86×86）：カード・一覧 */
+  var POW_BG = { n: '#FFF3D6', r: '#DCEBFA', s: '#FFE89A' };
+  function drawPowerIcon(g, id, t) {
+    var P = POWERS[id]; t = t || 0;
+    g.save();
+    g.fillStyle = POW_BG[P.rar]; g.fillRect(0, 0, 86, 86);
+    g.lineCap = 'round'; g.lineJoin = 'round';
+    if (id === 'spring') {
+      g.fillStyle = '#C98A4B'; g.fillRect(0, 0, 86, 9); g.fillRect(77, 0, 9, 86);
+      g.strokeStyle = INK; g.lineWidth = 2; g.strokeRect(-2, 9, 79, 90);
+      g.strokeStyle = '#F2BE1E'; g.lineWidth = 5; g.beginPath(); g.moveTo(10, 78); g.lineTo(42, 11); g.lineTo(75, 44); g.lineTo(46, 72); g.stroke();
+      A.kyuppo(g, 40, 66, 10, { face: 'pull' });
+      textPop(g, 42, 24, '+1', '#F08A24', 13); textPop(g, 64, 44, '+1', '#E0471F', 13);
+    } else if (id === 'rocket') {
+      g.fillStyle = '#FFB020'; g.beginPath(); g.moveTo(43, 54); g.quadraticCurveTo(30, 70, 43, 84); g.quadraticCurveTo(56, 70, 43, 54); g.fill();
+      g.fillStyle = '#FFF2A0'; g.beginPath(); g.moveTo(43, 60); g.quadraticCurveTo(36, 70, 43, 78); g.quadraticCurveTo(50, 70, 43, 60); g.fill();
+      g.strokeStyle = 'rgba(58,42,30,.35)'; g.lineWidth = 3; [-14, 14].forEach(function (dx) { g.beginPath(); g.moveTo(43 + dx, 60); g.lineTo(43 + dx * 0.8, 78); g.stroke(); });
+      A.kyuppo(g, 43, 40, 15, { face: 'pull' });
+      textPop(g, 66, 18, '+1', '#E0471F', 15);
+    } else if (id === 'round') {
+      g.strokeStyle = 'rgba(31,111,178,.6)'; g.lineWidth = 2.5; g.setLineDash([4, 4]); g.beginPath(); g.arc(43, 45, 34, 0, 7); g.stroke(); g.setLineDash([]);
+      g.globalAlpha = 0.35; A.kyuppo(g, 43, 45, 16, {}); g.globalAlpha = 1;
+      A.kyuppo(g, 43, 45, 25, { face: 'happy' });
+    } else if (id === 'tough') {
+      g.save(); g.translate(43, 46); g.scale(2.6, 2.6); g.translate(-12, -11);
+      g.fillStyle = '#F0604F'; g.strokeStyle = INK; g.lineWidth = 1.5;
+      g.beginPath(); g.moveTo(12, 20.5); g.bezierCurveTo(4, 15, 1.5, 11, 1.5, 7); g.bezierCurveTo(1.5, 3.8, 4, 1.5, 7, 1.5); g.bezierCurveTo(9.2, 1.5, 11, 2.8, 12, 4.5); g.bezierCurveTo(13, 2.8, 14.8, 1.5, 17, 1.5); g.bezierCurveTo(20, 1.5, 22.5, 3.8, 22.5, 7); g.bezierCurveTo(22.5, 11, 20, 15, 12, 20.5); g.closePath(); g.fill(); g.stroke();
+      g.restore();
+      g.strokeStyle = '#fff'; g.lineWidth = 6; g.beginPath(); g.moveTo(43, 34); g.lineTo(43, 56); g.moveTo(32, 45); g.lineTo(54, 45); g.stroke();
+    } else if (id === 'magnet') {
+      g.strokeStyle = INK; g.lineWidth = 2.5;
+      g.fillStyle = '#E0471F'; g.beginPath(); g.arc(30, 46, 18, Math.PI / 2, Math.PI * 1.5); g.lineTo(30, 38); g.arc(30, 46, 8, Math.PI * 1.5, Math.PI / 2, true); g.closePath(); g.fill(); g.stroke();
+      g.fillStyle = '#E9EDF2'; g.fillRect(30, 28, 10, 10); g.strokeRect(30, 28, 10, 10); g.fillRect(30, 54, 10, 10); g.strokeRect(30, 54, 10, 10);
+      acornAt(g, 58, 30, 1.1); acornAt(g, 70, 50, 1.1); acornAt(g, 56, 66, 1);
+      g.strokeStyle = 'rgba(58,42,30,.4)'; g.lineWidth = 2; g.setLineDash([2, 4]); g.beginPath(); g.moveTo(50, 36); g.lineTo(44, 40); g.moveTo(60, 50); g.lineTo(48, 48); g.stroke(); g.setLineDash([]);
+    } else if (id === 'pierce') {
+      DRAW.pomu(g, 46, 44, { look: 3.14, cnt: 3 }, 0);
+      g.strokeStyle = '#1F6FB2'; g.lineWidth = 4; g.setLineDash([2, 7]); g.beginPath(); g.moveTo(4, 72); g.lineTo(82, 16); g.stroke(); g.setLineDash([]);
+      A.kyuppo(g, 70, 24, 11, { face: 'pull' });
+      g.strokeStyle = '#1F6FB2'; g.lineWidth = 4; g.beginPath(); g.moveTo(78, 12); g.lineTo(84, 8); g.stroke();
+    } else if (id === 'crit') {
+      g.fillStyle = '#FFD43B'; g.strokeStyle = INK; g.lineWidth = 2;
+      g.beginPath(); for (var i = 0; i < 20; i++) { var a = i * Math.PI / 10, rr2 = i % 2 ? 22 : 38; g.lineTo(43 + Math.cos(a) * rr2, 43 + Math.sin(a) * rr2); } g.closePath(); g.fill(); g.stroke();
+      textPop(g, 43, 45, '×2', '#E0471F', 24);
+    } else if (id === 'comet') {
+      var grd = g.createLinearGradient(8, 78, 52, 34); grd.addColorStop(0, 'rgba(255,212,59,0)'); grd.addColorStop(1, 'rgba(255,176,32,.9)');
+      g.strokeStyle = grd; g.lineWidth = 16; g.beginPath(); g.moveTo(8, 80); g.lineTo(50, 38); g.stroke();
+      g.fillStyle = '#fff'; [[20, 52], [30, 70], [12, 64]].forEach(function (p) { g.beginPath(); g.arc(p[0], p[1], 2, 0, 7); g.fill(); });
+      A.kyuppo(g, 55, 33, 15, { face: 'pull' });
+      textPop(g, 70, 70, '+2', '#E0471F', 15);
+    }
+    g.restore();
+  }
   DSim.prototype.drawMid = function (g, o) {
     var t = this.t, k = this.k, self = this;
     var live = this.alive();
@@ -784,6 +902,6 @@
     DSim: DSim, genFloor: genFloor, ETYPES: ETYPES, budget: budget, hpAt: hpAt, rankOf: rankOf, mix: mix,
     FLOORS: FLOORS, HEARTS: HEARTS, HEARTS_MAX: HEARTS_MAX, PW_CAP: PW_CAP, HIT_V: HIT_V, HIT_CD: HIT_CD,
     PHASE_WAIT: PHASE_WAIT, PHASE_END: PHASE_END, CLEAR_WAIT: CLEAR_WAIT, acornAt: acornAt, drawEnemyIcon: function (g, t, x, y) { DRAW[t](g, x, y, { look: 0, cnt: 3, id: 0, face: 0 }, 0); },
-    FRAMES: FRAMES, frameOf: frameOf, reachable: reachable, STRONG_FROM: STRONG_FROM, MAX_ENEMIES: MAX_ENEMIES, ORDER: ORDER
+    POWERS: POWERS, POW_ORDER: POW_ORDER, RARITY: RARITY, REROLLS: REROLLS, drawPowerIcon: drawPowerIcon, FRAMES: FRAMES, frameOf: frameOf, reachable: reachable, STRONG_FROM: STRONG_FROM, MAX_ENEMIES: MAX_ENEMIES, ORDER: ORDER
   };
 })();

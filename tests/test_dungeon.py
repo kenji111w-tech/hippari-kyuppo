@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ひっぱりキュッポ ダンジョン（v3・まとまり 1）の 確かめ（Playwright・chromium）。
 使い方: python3 tests/test_dungeon.py   （サーバーは自分で立てる。キットは手元の kenji111w-tech.github.io/kit を使う）
-写真: shots/dgn-c1-room.png・dgn-c1-clear.png・dgn-c1-result.png・dgn-c2-enemies.png・dgn-c2-tip.png・dgn-c2-room.png（390x844）"""
+写真: shots/dgn-c1-room.png・dgn-c1-clear.png・dgn-c1-result.png・dgn-c2-enemies.png・dgn-c2-tip.png・dgn-c2-room.png・dgn-c3-cards.png・dgn-c3-bar.png・dgn-c3-list.png（390x844）"""
 import functools, http.server, json, os, pathlib, socketserver, subprocess, sys, tempfile, threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kyuppo_kit_pw as KIT
@@ -186,10 +186,11 @@ with sync_playwright() as p:
     pg.wait_for_timeout(300)
     pg.screenshot(path=str(SHOTS / 'dgn-c1-clear.png'))
     sig2 = pg.evaluate('JSON.stringify(HippariDungeon.genFloor(31337,2).enemies)')
-    pg.click('#btn-dg-next'); pg.wait_for_timeout(200)
+    ok(pg.locator('#dg-cards .pcard').count() == 3 and not pg.is_visible('#btn-dg-next'), 'クリアの まくに ちから カード 3まい（「つぎへ」だけの ボタンは ない）')
+    pg.locator('#dg-cards .pcard').nth(0).click(); pg.locator('#dg-cards .pcard').nth(0).click(); pg.wait_for_timeout(200)
     st = simv(pg, '({f:s.floor, h:s.hearts, e:JSON.stringify(s.def.enemies), a:s.acornTotal(), c:s.cleared, can:s.canShoot()})')
     ok(st['f'] == 2 and st['e'] == sig2 and st['a'] == ac and not st['c'] and st['can'] and pg.inner_text('#dg-floor') == 'B2' and not pg.is_visible('#dg-veil'),
-       '「B2 へ すすむ」→ B2（へやは たね どおり・どんぐりは そのまま）', st)
+       'カードを えらぶ → B2（へやは たね どおり・どんぐりは そのまま）', st)
     sv = pg.evaluate("JSON.parse(localStorage.getItem('hippari.dg.run'))")
     ok(sv['floor'] == 2 and sv['seed'] == 31337 and sv['hearts'] == st['h'], 'B2 の はじめで 自動セーブ', sv)
     # 1発 打ってから とじる → つづきから は B2 の はじめ
@@ -346,6 +347,110 @@ with sync_playwright() as p:
     pg.screenshot(path=str(SHOTS / 'dgn-c2-room.png'))
     ok(not errs, 'エラー 0', errs)
     ctx.close()
+
+    print('[まとまり 3：ちから 8しゅ]')
+    ctx, pg, errs = open_page(b)
+    r = run(pg, """const s=mk({enemies:[]}); const o=[s.pwCap]; for(let i=0;i<3;i++){ s.takePow('spring'); o.push(s.pwCap); } o.push(s.takePow('spring'), s.lv('spring')); return o;""")
+    ok(r == [5, 7, 9, 11, False, 3], 'はずみ上手：パワーの 上限 5 → 7 → 9 → 11（最大 Lv3）', r)
+    r = run(pg, """const a=mk({enemies:[['pomu',180,150,9,0]]}); a.takePow('rocket'); a.k.x=180; a.k.y=400; a.shoot(-Math.PI/2,0.5); const d1=first(a);
+      const b=mk({enemies:[['pomu',180,150,9,0]]}); b.takePow('rocket'); b.takePow('rocket'); b.k.x=180; b.k.y=400; b.shoot(-Math.PI/2,0.5); return [d1, first(b)];""")
+    ok(r == [2, 3], 'ロケットスタート：うちだしの パワー 1 → 2 → 3', r)
+    r = run(pg, """const t=(lv)=>{ const s=mk({enemies:[['pomu',212,150,9,0]]}); for(let i=0;i<lv;i++) s.takePow('round'); s.k.x=180; s.k.y=400; s.shoot(-Math.PI/2,0.5); return [s.kr, first(s)]; };
+      return [t(0), t(1), t(3)];""")
+    ok(r == [[14, 0], [17, 1], [23, 1]], 'まるまる：からだ 14 → 17 → 23。とどかなかった テキに 当たる', r)
+    r = run(pg, """const s=mk({enemies:[]}); const o=[]; for(let i=0;i<5;i++){ o.push(s.takePow('tough')); } return [o, s.hearts, s.heartsMax, s.lv('tough')];""")
+    ok(r == [[True, True, True, True, False], 9, 9, 4], 'かたい からだ：最大ハート +1・ハート +1（最大 Lv4 → 9）', r)
+    r = run(pg, """const t=(lv)=>{ const s=mk({enemies:[['pomu',40,40,9,0]]}); for(let i=0;i<lv;i++) s.takePow('magnet'); s.drops.push({x:230,y:300,src:'enemy',got:false,t:0}); s.k.x=180; s.k.y=480; s.shoot(-Math.PI/2,0.6); go(s); return [s.magnetR, s.acorns.enemy]; };
+      return [t(0), t(1), t(3)];""")
+    ok(r == [[0, 0], [60, 1], [150, 1]], 'どんぐりじしゃく：はなれた どんぐり（50）を すいよせて とる（半径 60／100／150）', r)
+    r = run(pg, """const t=(lv)=>{ const s=mk({enemies:[['pomu',180,300,9,0],['pomu',180,220,9,0],['pomu',180,140,9,0]]}); for(let i=0;i<lv;i++) s.takePow('pierce'); s.k.x=180; s.k.y=450; s.shoot(-Math.PI/2,0.6);
+        let n=0, mn=999; while(s.k.moving && n<240*2 && s.k.vy<0){ s.step(1/240); n++; mn=Math.min(mn, s.k.y); } return s.enemies.map(e=>9-e.hp); };
+      return [t(0), t(1), t(2)];""")
+    ok(r == [[1, 0, 0], [1, 1, 0], [1, 1, 1]], 'つらぬき：テキで はね返らず つきぬける（Lv1＝1体・Lv2＝2体まで）', r)
+    r = run(pg, """const t=(lv,v)=>{ const s=mk({enemies:[['pomu',180,150,9,0]]}); for(let i=0;i<lv;i++) s.takePow('crit'); s.critRand=()=>v; s.k.x=180; s.k.y=400; s.shoot(-Math.PI/2,0.5); const d=first(s); return [d, s.popups.some(p=>p.text==='かいしん！')]; };
+      const many=()=>{ let c=0; for(let i=0;i<200;i++){ const s=new D.DSim({seed:i+1, def:{enemies:[['pomu',180,150,99,0]], floor:1, pad:[180,400], limit:1e9}}); s.takePow('crit'); s.shoot(-Math.PI/2,0.5); if(first(s)===2) c++; } return c; };
+      return [t(0,0), t(1,0.19), t(1,0.21), t(3,0.49), t(3,0.51), many()];""")
+    ok(r[0] == [1, False] and r[1] == [2, True] and r[2] == [1, False] and r[3] == [2, True] and r[4] == [1, False] and 20 <= r[5] <= 65,
+       'かいしん：20%%（Lv3 で 50%%）で ダメージ ×2「かいしん！」（200発で %d 回）' % r[5], r)
+    r = run(pg, """const s=mk({enemies:[['pomu',90,300,9,0]]}); s.takePow('comet'); s.k.x=180; s.k.y=300; s.shoot(0, 0.6); const d=first(s);
+      const c=mk({enemies:[['pomu',60,300,9,0]], blocks:[[300,200,20,200]]}); c.takePow('comet'); c.k.x=180; c.k.y=300; c.shoot(0, 0.6); return [d, first(c), s.pwCap, s.takePow('comet')];""")
+    ok(r == [3, 3, 8, False], 'ほうき星：かべ・箱の はね返りで パワー +2・上限 +3（最大 Lv1）', r)
+    r = run(pg, """const a=new D.DSim({seed:777}); const c0=a.cards(0), c1=a.cards(1);
+      const b=new D.DSim({seed:777}); const R=S.rng(4); for(let i=0;i<3;i++){ b.shoot(R()*6.28, R()); go(b); turn(b); }
+      const all=[]; for(let sd=1; sd<=300; sd++){ const s=new D.DSim({seed:sd, def:{enemies:[], floor:1}}); all.push(s.cards(0)); }
+      const m=new D.DSim({seed:5, def:{enemies:[], floor:1}}); ['spring','spring','spring','comet','pierce','pierce','pierce'].forEach(id=>m.takePow(id)); let maxed=0;
+      for(let k=0;k<50;k++) m.cards(k).forEach(id=>{ if(id==='spring'||id==='comet'||id==='pierce') maxed++; });
+      const rar={n:0,r:0,s:0}; all.forEach(cs=>cs.forEach(id=>rar[D.POWERS[id].rar]++));
+      return [c0.length, new Set(c0).size, JSON.stringify(c0)===JSON.stringify(b.cards(0)), JSON.stringify(c0)!==JSON.stringify(c1), all.every(cs=>cs.length===3 && new Set(cs).size===3), maxed, rar, D.POW_ORDER.length];""")
+    ok(r[0] == 3 and r[1] == 3 and r[4], 'カード 3まいは ぜんぶ ちがう', r)
+    ok(r[2] and r[3], 'カードは たね＋フロアで 決まる（打ち方に よらない）・えらびなおすと かわる', r)
+    ok(r[5] == 0, '最大 Lv の ちからは カードに 出ない', r)
+    ok(r[6]['n'] > r[6]['r'] > r[6]['s'] > 0 and r[7] == 8, 'めずらしさ：ふつう ＞ レア ＞ すごい（ちから 8しゅ）', r[6])
+    ok(not errs, 'エラー 0', errs)
+    ctx.close()
+
+    print('[まとまり 3：カード画面・えらびなおし・バーの アイコン・セーブ]')
+    ctx, pg, errs = open_page(b, dpr=2)
+    pg.click('#btn-dungeon'); pg.wait_for_timeout(150)
+    pg.evaluate('window.__hipSeed=97531'); pg.click('#btn-dgn-new'); pg.wait_for_timeout(300)
+    clear = "(()=>{const s=__hip.sim(); s.enemies.forEach(e=>{ if(!e.dead) s.damage(e,99); }); s.k.moving=true; s.k.vx=1; s.k.vy=0; s.k.ft=1;})()"
+    pg.evaluate(clear); pg.wait_for_selector('#dg-veil:not([hidden])', timeout=3000); pg.wait_for_timeout(200)
+    c0 = pg.evaluate('__hip.cards()')
+    ok(len(c0) == 3 and c0 == simv(pg, 's.cards(0)') and 'ちからを 1つ えらぶ' in pg.inner_text('#dg-veil') and pg.is_disabled('#btn-dg-pick') and 'のこり 1' in pg.inner_text('#btn-dg-reroll'),
+       'B1 クリア → カード 3まい（めずらしさ・Lv・ききめ）・「これにする」は えらぶまで おせない・えらびなおし のこり 1', c0)
+    txt = pg.inner_text('#dg-cards')
+    ok(all(pg.evaluate('HippariDungeon.POWERS[%s].name' % json.dumps(c)) in txt for c in c0) and 'Lv1' in txt and any(k in txt for k in ('ふつう', 'レア', 'すごい')), 'カードに 名前・めずらしさ・Lv', txt)
+    pg.click('#btn-dg-reroll'); pg.wait_for_timeout(100)
+    c1 = pg.evaluate('__hip.cards()')
+    ok(c1 != c0 and c1 == simv(pg, 's.cards(1)') and simv(pg, 's.rerolls') == 0 and pg.is_disabled('#btn-dg-reroll') and 'のこり 0' in pg.inner_text('#btn-dg-reroll'), 'えらびなおし：3まい 入れかわる・のこり 0（もう おせない）', [c0, c1])
+    pg.locator('#dg-cards .pcard').nth(1).click(); pg.wait_for_timeout(100)
+    ok(simv(pg, 's.floor') == 1 and pg.locator('#dg-cards .pcard.pick').count() == 1 and not pg.is_disabled('#btn-dg-pick') and 'えらんだ' in pg.inner_text('#dg-cards'), '1回 タップ → えらんだ（まだ 決まらない）')
+    pg.screenshot(path=str(SHOTS / 'dgn-c3-cards.png'))
+    pg.locator('#dg-cards .pcard').nth(1).click(); pg.wait_for_timeout(200)
+    st = simv(pg, '({f:s.floor, p:s.pows, pk:s.picks})')
+    ok(st['f'] == 2 and st['p'] == {c1[1]: 1} and st['pk'] == [c1[1]], 'もう一度 タップ → 決定（ちから Lv1）→ B2', st)
+    ok(pg.is_visible('#dg-pows') and pg.locator('#dg-pows i').count() == 1 and not pg.is_visible('#dg-capbox'), 'バーに ちからの アイコン')
+    sv = pg.evaluate("JSON.parse(localStorage.getItem('hippari.dg.run'))")
+    ok(sv['pows'] == {c1[1]: 1} and sv['rerolls'] == 0 and sv['picks'] == [c1[1]], 'B2 の 自動セーブに ちから・えらびなおしの のこりが 入る', sv)
+    # B2 → キーボード（2 → Enter）
+    pg.evaluate(clear); pg.wait_for_selector('#dg-veil:not([hidden])', timeout=3000); pg.wait_for_timeout(150)
+    ok(pg.is_disabled('#btn-dg-reroll'), 'えらびなおしは 1ランに 1回（B2 でも のこり 0）')
+    c2 = pg.evaluate('__hip.cards()')
+    pg.keyboard.press('2'); pg.wait_for_timeout(50); ok(simv(pg, 's.floor') == 2, 'キーボード 2 → えらぶ（まだ 決まらない）')
+    pg.keyboard.press('Enter'); pg.wait_for_timeout(150)
+    ok(simv(pg, 's.floor') == 3 and simv(pg, 's.lv(%s)' % json.dumps(c2[1])) >= 1, 'Enter → 決定 → B3', c2)
+    # とった ちからを 多めに して バーと 一覧
+    pg.evaluate("(()=>{const s=__hip.sim(); ['spring','spring','pierce','round','crit','comet','magnet'].forEach(id=>s.takePow(id)); })()"); pg.wait_for_timeout(100)
+    pg.screenshot(path=str(SHOTS / 'dgn-c3-bar.png'))
+    pg.click('#dg-pows'); pg.wait_for_timeout(100)
+    t0 = simv(pg, 's.t'); pg.wait_for_timeout(300); t1 = simv(pg, 's.t')
+    ok(pg.is_visible('#pows-modal') and pg.evaluate('__hip.listOpen()') and t0 == t1 and pg.locator('#pows-list .row').count() == simv(pg, 's.picks.length'), 'アイコンを タップ → もっている ちから 一覧（一時停止）', [t0, t1])
+    pg.screenshot(path=str(SHOTS / 'dgn-c3-list.png'))
+    pg.click('#pows-close'); pg.wait_for_timeout(200)
+    ok(not pg.is_visible('#pows-modal') and simv(pg, 's.t') > t1, '「つづける」で もどる（うごきだす）')
+    # つづきから：ちからも もどる
+    pows = simv(pg, 's.pows'); pg.evaluate('(()=>{const s=__hip.sim(); s.cleared=true;})()'); pg.evaluate('__hip.nextFloor()'); pg.wait_for_timeout(100)
+    pg.reload(); pg.wait_for_timeout(400); pg.click('#btn-dungeon'); pg.wait_for_timeout(150); pg.click('#btn-dgn-cont'); pg.wait_for_timeout(300)
+    st = simv(pg, '({f:s.floor, p:s.pows, cap:s.pwCap, kr:s.kr, rr:s.rerolls})')
+    ok(st['f'] == 4 and st['p'] == pows and st['cap'] == 5 + 2 * pows.get('spring', 0) + 3 * pows.get('comet', 0) and st['kr'] == 14 + 3 * pows.get('round', 0) and st['rr'] == 0,
+       'つづきから：ちから（Lv・上限・からだ）も もどる', st)
+    # B30 は カード なし
+    pg.evaluate('(()=>{const s=__hip.sim(); s.floor=30;})()'); pg.evaluate(clear); pg.wait_for_selector('#dg-veil:not([hidden])', timeout=3000)
+    ok(pg.is_visible('#btn-dg-next') and not pg.is_visible('#dg-cards') and 'けっかへ' in pg.inner_text('#btn-dg-next'), 'B30 クリアは カード なしで「けっかへ」')
+    pg.click('#btn-dg-next'); pg.wait_for_function("__hip.screen()==='dres'", timeout=3000)
+    ok(pg.locator('.dres-pows i').count() == len(pows), '結果に もっていた ちから', pg.inner_text('#dres-loot'))
+    ok(not errs, 'エラー 0', errs)
+    ctx.close()
+    for (w, h) in [(320, 568), (375, 667)]:
+        ctx, pg, errs = open_page(b, w=w, h=h)
+        pg.click('#btn-dungeon'); pg.wait_for_timeout(100); pg.evaluate('window.__hipSeed=97531'); pg.click('#btn-dgn-new'); pg.wait_for_timeout(250)
+        pg.evaluate("(()=>{const s=__hip.sim(); ['spring','pierce','round','crit','comet','magnet'].forEach(id=>s.takePow(id)); })()")
+        pg.evaluate(clear); pg.wait_for_selector('#dg-veil:not([hidden])', timeout=3000); pg.wait_for_timeout(150)
+        bx = pg.evaluate("[...document.querySelectorAll('#dg-cards .pcard, #dg-acts .btn')].map(e=>{const r=e.getBoundingClientRect(); return [r.top, r.bottom, r.left, r.right];})")
+        ok(len(bx) == 5 and all(q[0] >= 0 and q[1] <= h + 0.5 and q[3] <= w + 0.5 for q in bx) and all(bx[i][1] <= bx[i + 1][0] + 0.5 for i in range(2)), '%dx%d カード 3まいと ボタンが 画面に 入る' % (w, h), bx)
+        ok(pg.evaluate("document.getElementById('dg-bar').scrollWidth <= document.getElementById('dg-bar').clientWidth + 1"), '%dx%d ちからが 6こ でも バーが はみ出さない' % (w, h))
+        ok(not errs, 'エラー 0', errs)
+        ctx.close()
 
     print('[ステージは かわらない]')
     with tempfile.TemporaryDirectory() as td:

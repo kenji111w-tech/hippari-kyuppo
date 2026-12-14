@@ -87,7 +87,8 @@
     <span>テキ<b id="dg-left">0</b></span>
     <span class="acorn"><i class="acorn-ic" aria-hidden="true"></i><b id="dg-acorn">0</b></span>
     <span>ターン<b id="dg-turn">0</b></span>
-    <span class="dg-pw">パワー上限<b id="dg-cap">5</b></span>
+    <span class="dg-pw" id="dg-capbox">パワー上限<b id="dg-cap">5</b></span>
+    <button class="dg-pows" id="dg-pows" type="button" aria-label="もっている ちから（一覧）" hidden></button>
   </div>
   <div class="stage" id="stage">
     <canvas id="cv" aria-label="へや。押したまま うしろへ ずらして はなすと キュッポが飛びます"></canvas>
@@ -95,10 +96,14 @@
     <div class="mode-tag" id="mode-tag"></div>
     <div class="dg-veil" id="dg-veil" hidden>
       <div class="clr"><span id="dg-veil-tag">B1 クリア</span></div>
-      <h2 id="dg-veil-title">ぜんぶ たおした！</h2>
+      <h2 id="dg-veil-title">ちからを 1つ えらぶ</h2>
       <div class="dg-gain" id="dg-veil-gain"></div>
-      <p class="dg-veil-note">「ちから」えらびは つぎの 版で 入るよ</p>
-      <button class="btn primary" id="btn-dg-next">つぎの フロアへ</button>
+      <div class="dg-cards" id="dg-cards" role="listbox" aria-label="ちから カード"></div>
+      <div class="dg-acts" id="dg-acts">
+        <button class="btn small" id="btn-dg-reroll" type="button">えらびなおし<small id="dg-reroll-n">のこり 1</small></button>
+        <button class="btn primary" id="btn-dg-pick" type="button" disabled>これにする</button>
+      </div>
+      <button class="btn primary" id="btn-dg-next" type="button">つぎの フロアへ</button>
     </div>
   </div>
 </section>
@@ -139,6 +144,13 @@
 </section>
 
 <!-- やめる？ -->
+<div class="modal quit-modal pows-modal" id="pows-modal" hidden role="dialog" aria-modal="true" aria-labelledby="pows-title">
+  <div class="sheet">
+    <h2 id="pows-title">もっている ちから</h2>
+    <div class="pows-list" id="pows-list"></div>
+    <button class="btn primary" id="pows-close" type="button">つづける</button>
+  </div>
+</div>
 <div class="modal quit-modal" id="quit-modal" hidden role="dialog" aria-modal="true" aria-labelledby="quit-title">
   <div class="sheet">
     <h2 id="quit-title">やめる？</h2>

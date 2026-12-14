@@ -36,6 +36,7 @@
     for (var k in scr) scr[k].hidden = k !== name;
     cur = name;
     if (quitOpen) closeQuit();
+    if (listOpen) closePows();
     try { if (K.setPlaying) K.setPlaying(name === 'play'); } catch (e) {}
     if (name === 'play') fit();
     if (name === 'title') { fitHero(); refreshTitle(); }
@@ -237,7 +238,7 @@
   }
   var stage = $('stage');
   stage.addEventListener('pointerdown', function (e) {
-    if (!sim || quitOpen) return;
+    if (!sim || quitOpen || listOpen) return;
     if (mode === 'dungeon' && sim.k.moving) { e.preventDefault(); if (!fast) { fast = true; SND.tap(); } return; }   // 飛んでいる 間に タップ＝はやおくり
     if (!sim.canShoot()) return;
     e.preventDefault();
@@ -272,7 +273,7 @@
   stage.addEventListener('pointercancel', release);
   stage.addEventListener('contextmenu', function (e) { e.preventDefault(); });
   window.addEventListener('keydown', function (e) {
-    if (cur !== 'play' || !sim || quitOpen || !sim.canShoot()) return;
+    if (cur !== 'play' || !sim || quitOpen || listOpen || !sim.canShoot()) return;
     if (!keyAim) keyAim = { ang: -Math.PI / 2, pow: 0.5 };
     if (e.key === 'ArrowLeft') keyAim.ang -= 0.05;
     else if (e.key === 'ArrowRight') keyAim.ang += 0.05;
@@ -321,7 +322,7 @@
     var dt = last ? Math.min(0.05, (ts - last) / 1000) : 0; last = ts;
     if (document.hidden) return;
     if (cur === 'play' && sim) {
-      if (quitOpen) { drawPlay(); return; }   // たしかめ中は とまる
+      if (quitOpen || listOpen) { drawPlay(); return; }   // たしかめ中・ちからの 一覧中は とまる
       acc += dt;
       var n = 0, per = mode === 'dungeon' && fast && sim.k.moving ? 2 : 1;   // はやおくり：同じ きざみを 2回ずつ（結果は かわらない）
       while (acc >= STEP && n < 14) { for (var j = 0; j < per; j++) sim.step(STEP); acc -= STEP; n++; }
@@ -613,7 +614,7 @@
   }
   function dgUpdateHud(force) {
     var s = sim, left = s.alive().length;
-    var key = s.floor + '|' + s.hearts + '|' + left + '|' + s.acornTotal() + '|' + s.turns;
+    var key = s.floor + '|' + s.hearts + '|' + s.heartsMax + '|' + left + '|' + s.acornTotal() + '|' + s.turns + '|' + JSON.stringify(s.pows);
     if (!force && key === hudKey) return;
     hudKey = key;
     $('dg-floor').textContent = 'B' + s.floor;
@@ -622,7 +623,74 @@
     $('dg-hearts').innerHTML = h; $('dg-hearts').setAttribute('aria-label', 'ハート ' + s.hearts + '/' + mx);
     dgPrevHearts = s.hearts;
     $('dg-left').textContent = left; $('dg-acorn').textContent = s.acornTotal(); $('dg-turn').textContent = s.turns; $('dg-cap').textContent = s.pwCap;
+    // もっている ちから：アイコン（とった じゅん・入りきらない ぶんは +n）。タップで 一覧
+    var pk = s.picks, maxI = window.innerWidth < 360 ? 3 : 5, ic = '';
+    pk.slice(0, pk.length > maxI ? maxI - 1 : maxI).forEach(function (id) { var P = D.POWERS[id], l = s.lv(id); ic += '<i class="' + P.rar + '" title="' + P.name + '">' + P.ic + (l > 1 ? '<sub>' + l + '</sub>' : '') + '</i>'; });
+    if (pk.length > maxI) ic += '<i class="more">+' + (pk.length - maxI + 1) + '</i>';
+    $('dg-pows').innerHTML = ic; $('dg-pows').hidden = !pk.length; $('dg-capbox').hidden = !!pk.length;
   }
+  /* ちからの 一覧（一時停止） */
+  var listOpen = false;
+  function powCanvas(c, id, px) {
+    var dpr = Math.min(2, window.devicePixelRatio || 1);
+    c.width = Math.round(px * dpr); c.height = Math.round(px * dpr);
+    var g = c.getContext('2d'); g.setTransform(px * dpr / 86, 0, 0, px * dpr / 86, 0, 0); D.drawPowerIcon(g, id);
+  }
+  function openPows() {
+    if (cur !== 'play' || mode !== 'dungeon' || !sim) return;
+    listOpen = true; hold = null; aim = null; keyAim = null;
+    var s = sim, h = '';
+    s.picks.forEach(function (id) { var P = D.POWERS[id], l = s.lv(id); h += '<div class="row"><canvas data-k="' + id + '"></canvas><div><b>' + P.name + '</b><small>Lv' + l + (l >= P.max ? '（最大）' : '') + '</small><br>' + P.eff(l).replace(/<b>[^<]*→ /g, '<b>') + '</div></div>'; });
+    $('pows-list').innerHTML = h || '<div class="none">まだ ない。へやを クリアすると えらべるよ</div>';
+    [].forEach.call($('pows-list').querySelectorAll('canvas'), function (c) { powCanvas(c, c.getAttribute('data-k'), 44); });
+    $('pows-modal').hidden = false; $('pows-close').focus();
+  }
+  function closePows() { listOpen = false; $('pows-modal').hidden = true; last = 0; }
+  $('dg-pows').onclick = function (e) { e.stopPropagation(); SND.tap(); openPows(); };
+  $('pows-close').onclick = closePows;
+  $('pows-modal').addEventListener('click', function (e) { if (e.target === this) closePows(); });
+  /* ちから カード 3まい：タップで えらぶ → もう一度 タップ（か「これにする」）で 決定。えらびなおしは 1ランに 1回 */
+  var cardList = [], cardSel = -1, cardRoll = 0;
+  function renderCards() {
+    var s = sim, box = $('dg-cards');
+    cardList = s.cards(cardRoll); cardSel = -1;
+    box.innerHTML = cardList.map(function (id, i) {
+      var P = D.POWERS[id], l = s.lv(id), rn = { n: 'ふつう', r: 'レア', s: 'すごい' }[P.rar];
+      return '<button class="pcard ' + P.rar + '" type="button" role="option" aria-selected="false" data-i="' + i + '"><canvas data-k="' + id + '"></canvas><div><span class="rar">' + rn + '</span><h3>' + P.name + '<small>' + (l ? 'Lv' + l + ' → Lv' + (l + 1) : 'Lv1') + '</small></h3><p>' + P.eff(l + 1) + '</p></div></button>';
+    }).join('');
+    var px = window.innerHeight <= 600 ? 46 : window.innerHeight <= 700 ? 58 : 80;
+    [].forEach.call(box.querySelectorAll('canvas'), function (c) { powCanvas(c, c.getAttribute('data-k'), px); });
+    [].forEach.call(box.querySelectorAll('.pcard'), function (b) { b.onclick = function () { pickCard(+b.getAttribute('data-i')); }; });
+    $('btn-dg-pick').disabled = true;
+    $('btn-dg-reroll').disabled = s.rerolls <= 0;
+    $('dg-reroll-n').textContent = 'のこり ' + s.rerolls;
+  }
+  function pickCard(i) {
+    if (!cardList[i]) return;
+    if (cardSel === i) { confirmCard(); return; }
+    SND.tap(); cardSel = i;
+    [].forEach.call($('dg-cards').querySelectorAll('.pcard'), function (b, j) {
+      b.classList.toggle('pick', j === i); b.setAttribute('aria-selected', j === i ? 'true' : 'false');
+      var t = b.querySelector('.tick'); if (t) t.remove();
+      if (j === i) b.insertAdjacentHTML('beforeend', '<span class="tick">えらんだ</span>');
+    });
+    $('btn-dg-pick').disabled = false;
+  }
+  function confirmCard() {
+    if (cardSel < 0 || !sim || !sim.cleared) return;
+    var id = cardList[cardSel];
+    sim.takePow(id); SND.star(3);
+    showWarn(D.POWERS[id].name + ' Lv' + sim.lv(id) + '！', 1200, 'good');
+    cardList = []; cardSel = -1;
+    dgNext();
+  }
+  function rerollCards() {
+    if (!sim || sim.rerolls <= 0 || !cardList.length) return;
+    sim.rerolls--; cardRoll++; SND.pad();
+    renderCards();
+  }
+  $('btn-dg-pick').onclick = confirmCard;
+  $('btn-dg-reroll').onclick = rerollCards;
   var dgEvents = {
     shoot: function (p) { SND.shoot(p); },
     wall: function (imp) { SND.wall(imp); },
@@ -642,11 +710,14 @@
       SND.best();
       var s = sim;
       $('dg-veil-tag').textContent = 'B' + f + ' クリア';
-      $('dg-veil-title').textContent = f >= D.FLOORS ? 'さいごの フロアを クリア！' : 'ぜんぶ たおした！';
       $('dg-veil-gain').innerHTML = '<span>どんぐり<b>' + s.acornTotal() + '</b></span><span>ハート<b>' + s.hearts + '</b></span><span>ターン<b>' + s.turn + '</b></span>';
-      $('btn-dg-next').textContent = f >= D.FLOORS ? 'けっかへ' : 'B' + (f + 1) + ' へ すすむ';
+      cardRoll = 0; cardList = [];
+      var isLast = f >= D.FLOORS, any = !isLast && s.cards(0).length > 0;
+      $('dg-veil-title').textContent = isLast ? 'さいごの フロアを クリア！' : any ? 'ちからを 1つ えらぶ' : 'ぜんぶ たおした！';
+      $('dg-cards').hidden = !any; $('dg-acts').hidden = !any; $('btn-dg-next').hidden = any;
+      $('btn-dg-next').textContent = isLast ? 'けっかへ' : 'B' + (f + 1) + ' へ すすむ';
       $('dg-veil').hidden = false;
-      $('btn-dg-next').focus();
+      if (any) renderCards(); else $('btn-dg-next').focus();
     },
     newFloor: function (f) {
       hudKey = ''; saveRun();
@@ -704,7 +775,7 @@
     store.set('dg', m);
     store.del('dg.run');
     lastResult = { mode: 'dungeon', why: why, floor: reached, score: sc, kills: s.kills, turns: s.turns, acorns: Object.assign({}, s.acorns), got: got, total: m.acorns,
-      newBest: nb && reached > 1, hearts: s.hearts, ms: runMs + (performance.now() - runT0), date: jstDate() };
+      newBest: nb && reached > 1, hearts: s.hearts, pows: Object.assign({}, s.pows), picks: s.picks.slice(), ms: runMs + (performance.now() - runT0), date: jstDate() };
     renderDres();
     show('dres');
     if (lastResult.newBest) setTimeout(function () { SND.best(); }, 450);
@@ -720,6 +791,7 @@
     $('dres-stats').innerHTML = '<div><b>' + r.kills + '</b><span>たおした</span></div><div><b>' + r.turns + '</b><span>ターン</span></div><div><b>' + r.score + '</b><span>スコア</span></div><div><b>' + Math.floor(sec / 60) + ':' + ('0' + sec % 60).slice(-2) + '</b><span>じかん</span></div>';
     $('dres-loot').innerHTML = '<div class="row"><i class="acorn-ic"></i><span class="big">+' + r.got + '<small>どんぐり</small></span><span class="tot">もちもの<b>' + r.total + '</b></span></div>' +
       '<div class="split"><span>テキ<b>' + r.acorns.enemy + '</b></span><span>フロア<b>' + r.acorns.floor + '</b></span><span>われる箱<b>' + r.acorns.box + '</b></span></div>' +
+      (r.picks && r.picks.length ? '<div class="dres-pows"><span>ちから</span>' + r.picks.map(function (id) { var P = D.POWERS[id]; return '<i class="' + P.rar + '" title="' + P.name + '">' + P.ic + (r.pows[id] > 1 ? '<sub>' + r.pows[id] + '</sub>' : '') + '</i>'; }).join('') + '</div>' : '') +
       '<div class="note">どんぐりで「ちから」や きせかえを 解放できるように なるよ（つぎの 版）</div>';
   }
   /* 入口 */
@@ -765,9 +837,14 @@
   $('btn-dres-gate').onclick = function () { show('dgn'); };
   $('btn-dres-title').onclick = function () { show('title'); };
   window.addEventListener('keydown', function (e) {
+    if (listOpen) { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); closePows(); } return; }
     if (cur !== 'play' || mode !== 'dungeon' || !sim || quitOpen) return;
+    var veil = !$('dg-veil').hidden;
     if ((e.key === 'f' || e.key === 'F') && sim.k.moving) fast = true;
-    else if (e.key === 'Enter' && !$('dg-veil').hidden) { e.preventDefault(); dgNext(); }
+    else if (veil && cardList.length && /^[123]$/.test(e.key)) { e.preventDefault(); var ci = +e.key - 1; if (cardSel !== ci) pickCard(ci); }
+    else if (veil && cardList.length && e.key === 'Enter') { e.preventDefault(); if (cardSel >= 0) confirmCard(); }
+    else if (veil && cardList.length && (e.key === 'r' || e.key === 'R')) { e.preventDefault(); rerollCards(); }
+    else if (e.key === 'Enter' && veil) { e.preventDefault(); dgNext(); }
   });
   document.addEventListener('visibilitychange', function () { if (document.hidden && mode === 'dungeon' && cur === 'play' && sim && !sim.over) { var d = store.get('dg.run', null); if (d && d.floor === sim.floor) { d.ms = runMs + (performance.now() - runT0); store.set('dg.run', d); } } });
 
@@ -788,7 +865,7 @@
     stars: starsMap, totalStars: totalStars, unlocked: unlocked, result: function () { return lastResult; },
     jstDate: jstDate, dailySeed: dailySeed, best: best, makeCard: function () { return makeCard(); }, rankOf: rankOf,
     aim: function () { return aim; }, view: function () { return view.s; },
-    startDungeon: startDungeon, finishDungeon: finishDungeon, dgMeta: dgMeta, dgRun: dgRun, nextFloor: dgNext, fast: function () { return fast; }, tip: function () { return tip; }
+    startDungeon: startDungeon, finishDungeon: finishDungeon, dgMeta: dgMeta, dgRun: dgRun, nextFloor: dgNext, cards: function () { return cardList.slice(); }, pickCard: pickCard, listOpen: function () { return listOpen; }, fast: function () { return fast; }, tip: function () { return tip; }
   };
 
   show('title');

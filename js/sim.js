@@ -393,7 +393,7 @@
   function rr(g, x, y, w, h, r) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); }
   Sim.prototype.render = function (g, o) {
     o = o || {};
-    var t = this.t, k = this.k, i;
+    var t = this.t, k = this.k, i, KR = this.kr || R;   // KR：ダンジョンの「まるまる」で 大きく なる（ステージは R のまま）
     // ゆか
     if (o.floor) o.floor(g);   // ダンジョン：石だたみ
     else {
@@ -516,14 +516,14 @@
       g.strokeStyle = col; g.lineWidth = 4 - pw * 1.6; g.lineCap = 'round';
       g.beginPath(); g.moveTo(k.x + nxp * 22, k.y + nyp * 22); g.lineTo(kx - Math.cos(au) * 8, ky - Math.sin(au) * 8); g.lineTo(k.x - nxp * 22, k.y - nyp * 22); g.stroke();
       g.fillStyle = INK; g.beginPath(); g.arc(k.x + nxp * 22, k.y + nyp * 22, 4, 0, 7); g.arc(k.x - nxp * 22, k.y - nyp * 22, 4, 0, 7); g.fill();
-      A.kyuppo(g, kx, ky, R, { sx: 1 + pw * 0.22, sy: 1 - pw * 0.12, ang: au, face: pw > 0.6 ? 'pull' : 'happy' });
+      A.kyuppo(g, kx, ky, KR, { sx: 1 + pw * 0.22, sy: 1 - pw * 0.12, ang: au, face: pw > 0.6 ? 'pull' : 'happy' });
       if (on) { g.fillStyle = col; g.font = '900 13px "DIN Alternate",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(pw > 0.98 ? 'MAX' : Math.round(pw * 100) + '%', kx + Math.cos(au) * 30, ky + Math.sin(au) * 30); }
     } else if (k.fall) {
       var fs = Math.max(0.05, 1 - k.fall / 0.45);
-      A.kyuppo(g, k.x, k.y, R * fs, { rot: k.fall * 14, face: 'dizzy' });
+      A.kyuppo(g, k.x, k.y, KR * fs, { rot: k.fall * 14, face: 'dizzy' });
     } else {
       var sq = k.squash;
-      A.kyuppo(g, k.x, k.y, R, { sx: 1 - sq * 0.25, sy: 1 + sq * 0.15, ang: k.sqa, rot: k.moving ? Math.sin(k.spin) * 0.5 : 0, face: k.moving && Math.hypot(k.vx, k.vy) > 500 ? 'pull' : 'happy', blink: !k.moving && (t % 3.2) < 0.12 });
+      A.kyuppo(g, k.x, k.y, KR, { sx: 1 - sq * 0.25, sy: 1 + sq * 0.15, ang: k.sqa, rot: k.moving ? Math.sin(k.spin) * 0.5 : 0, face: k.moving && Math.hypot(k.vx, k.vy) > 500 ? 'pull' : 'happy', blink: !k.moving && (t % 3.2) < 0.12 });
     }
     // きらきら・点
     this.fx.forEach(function (f) { g.globalAlpha = 1 - f.t / 0.5; g.fillStyle = f.c; g.beginPath(); g.arc(f.x, f.y, 3.5, 0, 7); g.fill(); });
