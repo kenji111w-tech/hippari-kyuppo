@@ -268,7 +268,7 @@
     this.kind = d.kind || 'normal';
     this.boss = this.enemies.filter(function (e) { return e.t === 'boss'; })[0] || null;
     this.chest = d.chest ? { x: d.chest[0], y: d.chest[1], got: false, t: 0 } : null;
-    this.shake = 0;
+    this.shake = 0; this.rings = []; this.flashT = 0;
     this.drops = [];
     this.dropRand = rng(mix(this.seed, 'drop' + (d.floor || this.floor)));
     this.critRand = rng(mix(this.seed, 'crit' + (d.floor || this.floor)));
@@ -331,7 +331,11 @@
     this.pw = Math.min(this.pwCap, this.pw + n);
     if (this.pw !== before && this.ev.power) this.ev.power(this.pw);
   };
-  DSim.prototype.say = function (x, y, text, col) { if (!this.ghost) this.popups.push({ x: x, y: y, t: 0, text: text, col: col }); };
+  DSim.prototype.say = function (x, y, text, col, size) { if (!this.ghost) this.popups.push({ x: x, y: y, t: 0, text: text, col: col, size: size }); };
+  /* 演出（まとまり 6・見た目だけ。物理・結果は かわらない）：当たりの わ・画面の ひかり・小さな ゆれ */
+  DSim.prototype.ring = function (x, y, col, r0) { if (!this.ghost && !this.probe) this.rings.push({ x: x, y: y, t: 0, col: col, r0: r0 || 14 }); };
+  DSim.prototype.flash = function (col, a) { if (!this.ghost && !this.probe) { this.flashC = col; this.flashT = a || 0.25; } };
+  DSim.prototype.bump = function (v) { if (!this.ghost && !this.probe) this.shake = Math.max(this.shake, v); };
 
   /* あたり：Sim.collide と 同じ＋テキの まる・パワー */
   DSim.prototype.collide = function () {
@@ -367,8 +371,8 @@
         if (q.pierced === this.shotNo && !this.probe) continue;   // つらぬき中：とおりぬける
         if (app && !this.ghost && !this.probe && this.t - q.lastHit >= (q.t === 'boss' ? BOSS_HIT_CD : HIT_CD)) {
           q.lastHit = this.t;
-          if (sp < HIT_V) this.say(q.x, q.y - 22, '…', '#4A5672');
-          else if (this.shielded(q, nx, ny)) { this.say(q.x, q.y - 24, 'カキン', '#4A5672'); q.fl = 0.6; if (this.ev.clang) this.ev.clang(q); }
+          if (sp < HIT_V) { this.say(q.x, q.y - 22, '…', '#4A5672'); if (this.ev.dud) this.ev.dud(q); }
+          else if (this.shielded(q, nx, ny)) { this.say(q.x, q.y - 24, 'カキン', '#4A5672', 17); q.fl = 0.6; this.ring(k.x - nx * R, k.y - ny * R, '#B8C4D8', 8); if (this.ev.clang) this.ev.clang(q); }
           else {
             var pier = this.pierceLeft > 0 && q.t !== 'mirror' && q.t !== 'boss' && sp >= HIT_V;   // ボスは つらぬけない
             if (pier) { this.pierceLeft--; q.pierced = this.shotNo; }
@@ -416,7 +420,9 @@
   DSim.prototype.damage = function (e, dmg) {
     if (e.dead) return true;
     e.hp = Math.max(0, e.hp - dmg); e.fl = 1;
-    this.say(e.x, e.y - (e.t === 'boss' ? 54 : 24), '−' + dmg, dmg >= this.pwCap ? '#C0392B' : '#E0471F');
+    this.say(e.x, e.y - (e.t === 'boss' ? 54 : 24), '−' + dmg, dmg >= this.pwCap ? '#C0392B' : '#E0471F', Math.min(30, 17 + dmg * 1.5));
+    this.ring(e.x, e.y, dmg >= this.pwCap ? '#FFB020' : '#FFFFFF', e.r);
+    if (dmg >= 4) this.bump(Math.min(0.3, 0.05 * dmg));
     if (e.t === 'boss' && e.hp > 0 && !e.angry && e.hp * 2 < e.max) this.enrage(e);
     if (e.hp > 0) { if (this.ev.hit) this.ev.hit(dmg, e); return false; }
     if (e.t === 'boss') { this.bossDown(e); return true; }
@@ -424,6 +430,7 @@
     this.burst(e.x, e.y, e.t === 'ponpo' ? '#FFB020' : '#7CCB6A', 12);
     this.spawnDrops(e.x, e.y, ETYPES[e.t].drop * (e.strong ? 3 : 1), 'enemy');
     if (this.ev.kill) this.ev.kill(e);
+    this.bump(0.12);
     if (e.t === 'ponpo') this.blast(e);   // ポンポコ：たおされると まわり 半径 70 の テキに 2ダメ（れんさ する）
     this.checkClear();
     return true;
@@ -458,7 +465,7 @@
   };
   DSim.prototype.blast = function (e) {
     var T = ETYPES.ponpo, self = this;
-    e.boom = 1;
+    e.boom = 1; this.bump(0.45); this.flash('#FFB020', 0.18); this.ring(e.x, e.y, '#FFB020', T.blast * 0.6);
     if (this.ev.boom) this.ev.boom(e);
     this.enemies.forEach(function (q) { if (q !== e && !q.dead && Math.hypot(q.x - e.x, q.y - e.y) <= T.blast + q.r) self.damage(q, T.blastDmg); });
   };
@@ -528,7 +535,7 @@
   };
   DSim.prototype.hurt = function (n, why) {
     if (this.ghost || this.over) return;
-    this.hearts = Math.max(0, this.hearts - n); this.hurtT = 0.7;
+    this.hearts = Math.max(0, this.hearts - n); this.hurtT = 0.7; this.bump(n > 1 ? 0.5 : 0.3);
     this.say(this.k.x, this.k.y - 30, '♥ −' + n, '#C0392B');
     if (this.ev.hurt) this.ev.hurt(this.hearts, why);
   };
@@ -552,7 +559,7 @@
   };
   DSim.prototype.enemyTurn = function () {
     this.turn++; this.turns++;
-    var r = rng(mix(this.seed, 2000 + this.floor * 100 + this.turn)), k = this.k, self = this, res = { attacks: 0, hits: 0, spawns: 0, helps: 0 };
+    var r = rng(mix(this.seed, 2000 + this.floor * 100 + this.turn)), k = this.k, self = this, res = { attacks: 0, hits: 0, spawns: 0, helps: 0, types: {}, warn: 0 };
     var alive = this.alive(), helpers = [];
     alive.forEach(function (e) {
       if (e.t === 'boss') { self.bossTurn(e, r, res); return; }
@@ -562,10 +569,10 @@
       var z = ETYPES[e.t].zone;
       if (z === 'spawn') { if (self.spawnPomu(e, r)) res.spawns++; return; }   // スモリン：ポムリンを 出す
       if (z === 'help') { helpers.push(e); return; }                           // ハネカエル：あとで まわりを 助ける
-      res.attacks++;
+      res.attacks++; res.types[e.t] = 1;
       if (self.inZone(e, k.x, k.y)) { res.hits++; self.hurt(1, e.t); }
       else self.say(k.x, k.y - 30, 'セーフ！', '#1E9E55');
-      if (e.t === 'ponpo') { e.dead = true; e.die = 1; e.boom = 1; self.burst(e.x, e.y, '#FFB020', 16); if (self.ev.boom) self.ev.boom(e); }   // じばく：きえる（どんぐり なし）
+      if (e.t === 'ponpo') { e.dead = true; e.die = 1; e.boom = 1; self.burst(e.x, e.y, '#FFB020', 16); self.bump(0.45); self.flash('#FFB020', 0.18); self.ring(e.x, e.y, '#FFB020', 40); if (self.ev.boom) self.ev.boom(e); }   // じばく：きえる（どんぐり なし）
     });
     helpers.forEach(function (h) {
       if (h.dead) return;
@@ -575,7 +582,7 @@
         q.cnt++; res.helps++; self.say(q.x, q.y - 26, '+1', '#1F6FB2');
       });
     });
-    this.alive().forEach(function (e) { self.moveEnemy(e, r); });
+    this.alive().forEach(function (e) { self.moveEnemy(e, r); if (e.cnt === 1 && ETYPES[e.t].zone !== 'help') res.warn++; });
     this.lastAttack = res;
     if (this.ev.enemyTurn) this.ev.enemyTurn(res);
     this.checkClear();
@@ -589,13 +596,14 @@
     if (e.cnt <= 0) {
       e.cnt = e.cnt0; e.atk = 1; res.attacks++;
       if (Math.hypot(k.x - e.x, k.y - e.y) <= T.zone) { res.hits++; this.hurt(1, 'boss'); } else this.say(k.x, k.y - 30, 'セーフ！', '#1E9E55');
-      this.shake = Math.max(this.shake, 0.3);
+      this.shake = Math.max(this.shake, 0.3); this.ring(e.x, e.y + 20, '#8C8A84', T.zone * 0.7);
+      if (this.ev.slam) this.ev.slam(e);
     }
     if (e.cntB <= 0) {
       e.cntB = e.cntB0; e.atkB = 1; e.atkSide = e.side; res.attacks++; res.big = (res.big || 0) + 1;
       if (this.inHalf(e.side, k.x)) { res.hits++; this.hurt(T.big, 'big'); } else this.say(k.x, k.y - 46, 'よけた！', '#1E9E55');
       e.side = r() < 0.5 ? 0 : 1;   // つぎに ねらう がわ（すぐ 予告）
-      this.shake = Math.max(this.shake, 0.6);
+      this.shake = Math.max(this.shake, 0.6); this.flash('#FFF3D6', 0.22);
       if (this.ev.bigAttack) this.ev.bigAttack(e);
     }
     if (e.scd <= 0) { e.scd = T.spawnEvery; if (this.spawnPomu(e, r)) res.spawns++; }
@@ -681,7 +689,8 @@
       if (this.introT > 0) { var it0 = this.introT; this.introT = Math.max(0, this.introT - dt); if (it0 > INTRO_LAND && this.introT <= INTRO_LAND) { this.shake = 0.8; if (this.ev.land) this.ev.land(); } }
       if (this.chest) this.chest.t += dt;
       for (var i = 0; i < this.enemies.length; i++) { var e = this.enemies[i]; if (e.atkB) e.atkB = Math.max(0, e.atkB - dt * 1.2); if (e.weakFl) e.weakFl = Math.max(0, e.weakFl - dt * 2); if (e.down) { e.down = Math.max(0, e.down - dt * 0.7); e.die = e.down; } e.fl = Math.max(0, e.fl - dt * 4); if (e.born) e.born = Math.max(0, e.born - dt * 3); e.atk = Math.max(0, e.atk - dt * 2); if (e.dead && !e.down && e.t !== 'boss') e.die = Math.max(0, e.die - dt * 3); }
-      this.hurtT = Math.max(0, this.hurtT - dt);
+      this.hurtT = Math.max(0, this.hurtT - dt); this.flashT = Math.max(0, this.flashT - dt);
+      for (var ri = this.rings.length - 1; ri >= 0; ri--) { this.rings[ri].t += dt; if (this.rings[ri].t > 0.35) this.rings.splice(ri, 1); }
     }
     Sim.prototype.step.call(this, dt);
   };
@@ -696,7 +705,7 @@
   DSim.prototype.clone = function () {
     var c = Sim.prototype.clone.call(this);
     c.enemies = this.enemies.map(function (e) { return Object.assign({}, e); });
-    c.drops = []; c.phase = null; c.cleared = false;
+    c.drops = []; c.phase = null; c.cleared = false; c.rings = []; c.flashT = 0;
     return c;
   };
   DSim.prototype.saveData = function () {
@@ -720,6 +729,7 @@
 
   /* ---------- 描画（モックアップ shots/mock/dungeon.html と 同じ 絵） ---------- */
   var TONE = { base: '#D9C4A0', a: '#EBDDC2', b: '#E4D3B4' };
+  var CALM = false;   // へらす うごき（prefers-reduced-motion）：ゆれ・とびだし・広がる わ を 止める。UI が sim.calm を 入れる
   function rr(g, x, y, w, h, r) { g.beginPath(); if (g.roundRect) g.roundRect(x, y, w, h, r); else g.rect(x, y, w, h); }
   function stoneFloor(g) {
     g.fillStyle = TONE.base; g.fillRect(0, 0, W, H);
@@ -951,7 +961,7 @@
         for (var j = 0; j < 10; j++) { var a = j / 10 * Math.PI * 2, d = 30 + q0 * 90; g.globalAlpha = e.die; g.fillStyle = j % 2 ? '#8C8A84' : '#A9A7A0'; g.strokeStyle = INK; g.lineWidth = 1.5; g.beginPath(); g.arc(x + Math.cos(a) * d, y + Math.sin(a) * d * 0.6 + q0 * q0 * 60, 5 + (j % 3) * 2, 0, 7); g.fill(); g.stroke(); }
         g.globalAlpha = 1; return;
       }
-      var sh0 = e.fl > 0 ? Math.sin(e.fl * 30) * 3 * e.fl : 0, sc0 = 1 + e.atk * 0.12 * Math.sin(e.atk * Math.PI);
+      var sh0 = e.fl > 0 && !CALM ? Math.sin(e.fl * 30) * 3 * e.fl : 0, sc0 = CALM ? 1 : 1 + e.atk * 0.12 * Math.sin(e.atk * Math.PI);
       g.save(); g.translate(x + sh0, y); g.scale(sc0, 2 - sc0); DRAW.boss(g, 0, 0, e, t);
       if (e.fl > 0) { g.globalCompositeOperation = 'lighter'; g.fillStyle = 'rgba(255,255,255,' + (0.4 * e.fl) + ')'; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill(); }
       g.restore();
@@ -970,7 +980,7 @@
       if (e.die > 0) { g.globalAlpha = e.die; g.save(); g.translate(x, y); g.scale(1 + (1 - e.die) * 0.6, 1 + (1 - e.die) * 0.6); DRAW[e.t](g, 0, 0, e, t); g.restore(); g.globalAlpha = 1; }
       return;
     }
-    var sc = 1 + e.atk * 0.25 * Math.sin(e.atk * Math.PI), sh = e.fl > 0 ? Math.sin(e.fl * 30) * 3 * e.fl : 0;
+    var sc = CALM ? 1 : 1 + e.atk * 0.25 * Math.sin(e.atk * Math.PI), sh = e.fl > 0 && !CALM ? Math.sin(e.fl * 30) * 3 * e.fl : 0;
     if (e.born) { sc *= 1 - e.born * 0.6; }
     if (e.strong) {   // つよい テキ：金の ふち
       g.strokeStyle = '#F5C21B'; g.lineWidth = 5; g.beginPath(); g.arc(x + sh, y, r + 6, 0, 7); g.stroke();
@@ -1069,7 +1079,7 @@
     if (this.chest) drawChest(g, this.chest, t);
     var bs = this.boss;
     if (bs) {
-      bs.dropY = this.introT > INTRO_LAND ? -Math.pow((this.introT - INTRO_LAND) / (INTRO_T - INTRO_LAND), 2) * 320 : 0;
+      bs.dropY = this.introT > INTRO_LAND && !CALM ? -Math.pow((this.introT - INTRO_LAND) / (INTRO_T - INTRO_LAND), 2) * 320 : 0;
       if (!bs.dead && !(this.introT > INTRO_LAND)) drawHalf(g, bs, t);
       if (bs.atkB > 0) drawRocks(g, bs);
       if (!bs.dead && bs.sx != null) {
@@ -1125,6 +1135,13 @@
       g.fillStyle = 'rgba(58,34,36,.85)'; rr(g, W / 2 - 56, H - 50, 112, 26, 13); g.fill();
       g.fillStyle = '#FFD43B'; g.font = '900 14px ' + JP; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('テキの番', W / 2, H - 36);
     }
+    // 当たりの わ（へらす うごき なしの ときは 広がらない）
+    this.rings.forEach(function (q) {
+      var u = q.t / 0.35, rad = CALM ? q.r0 + 6 : q.r0 + 4 + u * 22;
+      g.strokeStyle = q.col; g.globalAlpha = (1 - u) * 0.85; g.lineWidth = 4 * (1 - u) + 1.5; g.beginPath(); g.arc(q.x, q.y, rad, 0, 7); g.stroke();
+    });
+    g.globalAlpha = 1;
+    if (this.flashT > 0) { g.fillStyle = this.flashC || '#fff'; g.globalAlpha = Math.min(0.35, this.flashT * 1.4); g.fillRect(0, 0, W, H); g.globalAlpha = 1; }
     // ダメージを うけた：赤い ふち
     if (this.hurtT > 0) { g.strokeStyle = 'rgba(224,40,30,' + (this.hurtT * 0.9) + ')'; g.lineWidth = 14; g.strokeRect(7, 7, W - 14, H - 14); }
     // はやおくり
@@ -1154,14 +1171,15 @@
     var self = this, popups = this.popups;
     this.popups = [];   // ポップアップは さいごに 自分で（色つき）
     g.save();
-    if (this.shake > 0) g.translate(Math.sin(this.t * 83) * this.shake * 7, Math.cos(this.t * 71) * this.shake * 5);   // ゆれ（見た目だけ）
+    CALM = !!this.calm;
+    if (this.shake > 0 && !CALM) g.translate(Math.sin(this.t * 83) * this.shake * 7, Math.cos(this.t * 71) * this.shake * 5);   // ゆれ（見た目だけ）
     Sim.prototype.render.call(this, g, Object.assign({}, o, { floor: stoneFloor, mid: function (gg) { self.drawMid(gg, o); } }));
     g.restore();
     this.popups = popups;
     this.drawTop(g, o);
     popups.forEach(function (p) {
       g.globalAlpha = Math.min(1, 2.2 - p.t * 2);
-      textPop(g, p.x, p.y - p.t * 26, p.text, p.col || '#E0471F', p.text.charAt(0) === '−' ? 20 : 15);
+      textPop(g, p.x, p.y - (CALM ? 0 : p.t * 26), p.text, p.col || '#E0471F', p.size || (p.text.charAt(0) === '−' ? 20 : 15));
     });
     g.globalAlpha = 1;
   };

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """ひっぱりキュッポ ダンジョン（v3・まとまり 1）の 確かめ（Playwright・chromium）。
 使い方: python3 tests/test_dungeon.py   （サーバーは自分で立てる。キットは手元の kenji111w-tech.github.io/kit を使う）
-写真: shots/dgn-c1-room.png・dgn-c1-clear.png・dgn-c1-result.png・dgn-c2-enemies.png・dgn-c2-tip.png・dgn-c2-room.png・dgn-c3-cards.png・dgn-c3-bar.png・dgn-c3-list.png・dgn-c4-intro.png・dgn-c4-boss.png・dgn-c4-down.png・dgn-c4-rest.png・dgn-c4-treasure.png・dgn-c5-title.png・dgn-c5-result.png・dgn-c5-card.png（390x844）"""
+写真: shots/dgn-c1-room.png・dgn-c1-clear.png・dgn-c1-result.png・dgn-c2-enemies.png・dgn-c2-tip.png・dgn-c2-room.png・dgn-c3-cards.png・dgn-c3-bar.png・dgn-c3-list.png・dgn-c4-intro.png・dgn-c4-boss.png・dgn-c4-down.png・dgn-c4-rest.png・dgn-c4-treasure.png・dgn-c5-title.png・dgn-c5-result.png・dgn-c5-card.png（390x844）・dgn-c6-*.png（音・演出・遊び方・3サイズ）"""
 import functools, http.server, json, os, pathlib, socketserver, subprocess, sys, tempfile, threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import kyuppo_kit_pw as KIT
@@ -24,7 +24,7 @@ srv = socketserver.ThreadingTCPServer(('127.0.0.1', 0), functools.partial(Q, dir
 srv.daemon_threads = True
 threading.Thread(target=srv.serve_forever, daemon=True).start()
 BASE = 'http://127.0.0.1:%d/index.html' % srv.server_address[1]
-SEEN = "try{ if(!sessionStorage.getItem('__seed')){ localStorage.setItem('hippari.settings', JSON.stringify({mute:true,tutDone:true})); sessionStorage.setItem('__seed','1'); } }catch(e){}"
+SEEN = "try{ if(!sessionStorage.getItem('__seed')){ localStorage.setItem('hippari.settings', JSON.stringify({mute:true,tutDone:true,dgTutDone:true})); sessionStorage.setItem('__seed','1'); } }catch(e){}"
 
 def open_page(b, w=390, h=844, dpr=1):
     ctx = b.new_context(viewport={'width': w, 'height': h}, device_scale_factor=dpr, has_touch=True, is_mobile=True, locale='ja-JP', timezone_id='Asia/Tokyo')
@@ -558,7 +558,7 @@ with sync_playwright() as p:
     # B7 たからの へや
     pg.evaluate(jump, 7); pg.wait_for_timeout(300)
     d7 = simv(pg, '({k:s.kind, sw:s.switches.length, gate:s.rects.filter(r=>r.kind==="gate").length, c:!!s.chest})')
-    ok(d7 == {'k': 'treasure', 'sw': 1, 'gate': 1, 'c': True} and 'たからの へや' in pg.inner_text('#warn'), 'B7：たからの へや（スイッチ・とびら・たからばこ）のおしらせ', [d7, pg.inner_text('#warn')])
+    ok(d7 == {'k': 'treasure', 'sw': 1, 'gate': 1, 'c': True} and 'たからの へや' in pg.text_content('#dg-banner') and 'スイッチ' in pg.inner_text('#warn'), 'B7：たからの へや（スイッチ・とびら・たからばこ）のおしらせ（帯＋ひとこと）', [d7, pg.inner_text('#warn')])
     pg.wait_for_timeout(500)
     pg.screenshot(path=str(SHOTS / 'dgn-c4-treasure.png'))
     sig7 = simv(pg, 'JSON.stringify(s.def)')
@@ -695,6 +695,102 @@ console.log(JSON.stringify({count:b[0], same:a[2]===b[2], data:a[1]===b[1]}));
     ok(pg.evaluate("JSON.parse(localStorage.getItem('hippari.stars'))['1']") == 3, 'ステージの ★の 記録は そのまま')
     ok(not errs, 'エラー 0', errs)
     ctx.close()
+
+    print('[まとまり 6：音・演出・遊び方]')
+    ctx, pg, errs = open_page(b)
+    pg.evaluate("localStorage.setItem('hippari.settings', JSON.stringify({mute:true,tutDone:true}))"); pg.reload(); pg.wait_for_timeout(400)
+    pg.click('#btn-dungeon'); pg.wait_for_timeout(250)
+    ok(pg.is_visible('#tut') and 'はね返る' in pg.inner_text('#tut-title') and pg.locator('#tut-dots i').count() == 3, 'はじめて ダンジョンに 入る とき：ダンジョンの 遊び方（3ステップ）', pg.inner_text('#tut-title'))
+    pg.wait_for_timeout(1200)
+    pg.screenshot(path=str(SHOTS / 'dgn-c6-tut1.png'))
+    pg.click('#tut-next'); pg.wait_for_timeout(1300)
+    ok('テキの番' in pg.inner_text('#tut-title'), '2：テキの番を よむ')
+    pg.screenshot(path=str(SHOTS / 'dgn-c6-tut2.png'))
+    pg.click('#tut-next'); pg.wait_for_timeout(300)
+    ok('ちから' in pg.inner_text('#tut-title') and pg.inner_text('#tut-next') == 'はじめる', '3：ちからを えらんで 地下へ（「はじめる」）')
+    pg.screenshot(path=str(SHOTS / 'dgn-c6-tut3.png'))
+    pg.click('#tut-next'); pg.wait_for_timeout(250)
+    ok(screen(pg) == 'dgn' and not pg.is_visible('#tut') and pg.evaluate("JSON.parse(localStorage.getItem('hippari.settings')).dgTutDone===true"), '3ステップの あと 入口へ（dgTutDone を 保存）')
+    pg.click('#btn-dgn-howto'); pg.wait_for_timeout(200)
+    for i in range(2): pg.click('#tut-next'); pg.wait_for_timeout(100)
+    ok(pg.inner_text('#tut-next') == 'とじる', '入口の「ダンジョンの 遊び方」：さいごは「とじる」')
+    pg.click('#tut-next'); pg.wait_for_timeout(200)
+    ok(screen(pg) == 'dgn' and not pg.is_visible('#tut'), '「とじる」で 入口に のこる')
+    pg.evaluate('KyuppoBrand.onTutorial && KyuppoBrand.onTutorial()'); pg.wait_for_timeout(200)
+    ok(pg.is_visible('#tut') and 'はね返る' in pg.inner_text('#tut-title'), 'ダンジョンの 画面で ?tutorial=1（キットの 遊び方）→ ダンジョンの 遊び方', pg.inner_text('#tut-title'))
+    pg.click('#tut-skip'); pg.wait_for_timeout(150)
+    ok(screen(pg) == 'dgn', '「とばす」で とじる')
+    ok(not errs, 'エラー 0', errs)
+    ctx.close()
+
+    # 音：ミュートなら 1つも 鳴らない・鳴らすと オシレーターが できる。ダンジョンの できごと → 音
+    AUD = "window.__osc=0; (()=>{ const P=(window.AudioContext||window.webkitAudioContext).prototype, o=P.createOscillator; P.createOscillator=function(){ window.__osc++; return o.apply(this, arguments); }; })();"
+    ctx = b.new_context(viewport={'width': 390, 'height': 844}, has_touch=True, is_mobile=True, locale='ja-JP', timezone_id='Asia/Tokyo')
+    ctx.route(KIT.PATTERN, KIT._sync_handler)
+    ctx.add_init_script("localStorage.setItem('hippari.settings', JSON.stringify({mute:false,tutDone:true,dgTutDone:true}));" + AUD)
+    pg = ctx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: m.type == 'error' and errs.append(m.text))
+    pg.goto(BASE, wait_until='load'); pg.wait_for_timeout(300)
+    pg.click('#btn-dungeon'); pg.wait_for_timeout(200)
+    names = ['dHit', 'dDud', 'dCrit', 'dKill', 'dClang', 'dAtk', 'dSafe', 'dHurt', 'dBoom', 'dSlam', 'dRocks', 'dSpawn', 'dWarn', 'dCardSel', 'dCard', 'dReroll', 'dRest', 'dChest', 'dFloorIn', 'dFloor', 'dOver']
+    r = pg.evaluate("""(ns)=>{ const S=HippariSound; const out={state:S.state(), missing:ns.filter(n=>typeof S[n]!=='function')};
+      const play=()=>{ ns.forEach(n=>S[n](n==='dAtk'?{pomu:1,fuwa:1,kachi:1}:3, 5)); };
+      window.__osc=0; play(); out.on=window.__osc; S.setMuted(true); window.__osc=0; play(); out.off=window.__osc; S.setMuted(false); return out; }""", names)
+    ok(not r['missing'] and r['state'] == 'running' and r['on'] >= 25 and r['off'] == 0, 'ダンジョンの 効果音 %d しゅ：鳴る（%s）・ミュートなら 0' % (len(names), r.get('on')), r)
+    pg.evaluate('window.__hipSeed=4242'); pg.click('#btn-dgn-new'); pg.wait_for_timeout(300)
+    r = pg.evaluate("""(()=>{ const S=HippariSound, s=__hip.sim(), got=[];
+      ['dHit','dKill','dClang','dAtk','dBoom','dSlam','dRocks','dHurt','dFloor','dCard','dChest','dOver','dWarn','dSafe'].forEach(n=>{ const f=S[n]; S[n]=function(){ got.push(n); return f.apply(this, arguments); }; });
+      const e=s.alive()[0]; e.hp=9; e.max=9; s.damage(e, 4);
+      const out={ring:s.rings.length, big:(s.popups.filter(p=>p.text==='−4')[0]||{}).size, shake:s.shake};
+      s.ev.clang(e); s.blast(e); s.k.x=e.x; s.k.y=e.y; s.alive().forEach(q=>{ q.cnt=1; }); s.enemyTurn();
+      out.got=got.slice(); return out; })()""")
+    ok(r['ring'] >= 1 and r['big'] and r['big'] > 20 and r['shake'] > 0, '当たり：わ・大きい 数字（−4）・小さな ゆれ', r)
+    ok(all(n in r['got'] for n in ['dHit', 'dClang', 'dBoom', 'dAtk', 'dHurt']), 'できごと → 音（当たり・カキン・ばくはつ・テキの こうげき・いたい）', r['got'])
+    pg.evaluate("(()=>{ const s=__hip.sim(); s.hearts=5; s.enemies.forEach(q=>{ q.dead=true; }); s.cleared=true; s.phase={kind:'clear',t:0}; })()"); pg.wait_for_timeout(1000)
+    ok(pg.is_visible('#dg-veil'), 'クリアの まく')
+    pg.click('#dg-cards .pcard >> nth=0'); pg.click('#dg-cards .pcard >> nth=0'); pg.wait_for_timeout(250)
+    ok(pg.is_visible('#dg-banner') and pg.inner_text('#dg-banner-main') == 'B2' and 'テキ' in pg.inner_text('#dg-banner-sub'), 'フロアの はじめの「B2」帯', pg.inner_text('#dg-banner'))
+    pg.screenshot(path=str(SHOTS / 'dgn-c6-floor.png'))
+    pg.wait_for_timeout(1300)
+    ok(not pg.is_visible('#dg-banner'), '帯は 1.2秒で きえる')
+    ok(not errs, 'エラー 0', errs)
+    ctx.close()
+
+    # へらす うごき（prefers-reduced-motion）：ゆれ・とびだし なし（sim.calm）・帯は うすく 出るだけ
+    ctx = b.new_context(viewport={'width': 390, 'height': 844}, reduced_motion='reduce', has_touch=True, is_mobile=True, locale='ja-JP', timezone_id='Asia/Tokyo')
+    ctx.route(KIT.PATTERN, KIT._sync_handler); ctx.add_init_script(SEEN)
+    pg = ctx.new_page(); errs = []
+    pg.on('pageerror', lambda e: errs.append(str(e)))
+    pg.goto(BASE, wait_until='load'); pg.wait_for_timeout(300)
+    pg.evaluate('window.__hipSeed=4242; __hip.startDungeon(null)'); pg.wait_for_timeout(300)
+    r = pg.evaluate("""(()=>{ const s=__hip.sim(); return [s.calm, getComputedStyle(document.getElementById('dg-banner')).animationName]; })()""")
+    ok(r[0] is True and r[1] == 'dgBanFade', 'へらす うごき：sim.calm・帯は ふわっと 出るだけ', r)
+    ok(not errs, 'エラー 0', errs)
+    ctx.close()
+
+    # 3つの 大きさ：当たりの 数字・わ・帯（写真）
+    for (w, h) in [(320, 568), (375, 667), (390, 844)]:
+        tag = '%dx%d' % (w, h)
+        ctx, pg, errs = open_page(b, w=w, h=h, dpr=2)
+        pg.evaluate('window.__hipSeed=31337; __hip.startDungeon(null)'); pg.wait_for_timeout(300)
+        pg.evaluate("(()=>{ const s=__hip.sim(); s.floor=11; s.cleared=true; s.phase=null; __hip.nextFloor(); })()"); pg.wait_for_timeout(350)
+        pg.evaluate("(()=>{ const s=__hip.sim(); const a=s.alive(); s.pw=5; a[0].hp=20; a[0].max=20; s.damage(a[0], 5); if(a[1]) s.damage(a[1], 2); })()"); pg.wait_for_timeout(120)
+        ok(pg.is_visible('#dg-banner') and pg.inner_text('#dg-banner-main') == 'B12', tag + ' 帯「B12」', pg.inner_text('#dg-banner'))
+        bb = pg.locator('#dg-banner').bounding_box()
+        ok(bb['x'] >= -0.5 and bb['x'] + bb['width'] <= w + 0.5 and pg.evaluate("document.getElementById('dg-banner-main').scrollWidth <= document.getElementById('dg-banner').clientWidth"), tag + ' 帯が はみ出さない', bb)
+        pg.screenshot(path=str(SHOTS / ('dgn-c6-%s.png' % tag)))
+        hb = pg.evaluate("[...document.querySelectorAll('.hud > *')].filter(e=>!e.hidden && e.getClientRects().length).map(e=>{const r=e.getBoundingClientRect(); return [r.left, r.right];})")
+        ok(all(hb[i][1] <= hb[i + 1][0] + 0.5 for i in range(len(hb) - 1)), tag + ' 上の列が 重ならない', hb)
+        pg.evaluate("__hip.finishDungeon('quit')"); pg.wait_for_timeout(200); pg.click('#btn-dres-title'); pg.wait_for_timeout(150)
+        pg.click('#btn-dungeon'); pg.wait_for_timeout(200)
+        hw = pg.locator('#btn-dgn-howto').bounding_box(); nb = pg.locator('#btn-dgn-new').bounding_box()
+        ok(hw['y'] + hw['height'] <= h + 0.5 and nb['y'] + nb['height'] <= hw['y'] + 0.5, tag + ' 入口：「はじめる」と「遊び方」が 重ならず 画面に 入る', [nb, hw])
+        bad = pg.evaluate("""(()=>{ const st=document.querySelector('.kyb-stamp'); if(!st||st.classList.contains('kyb-hide')||!st.getClientRects().length) return null; const a=st.getBoundingClientRect();
+          return [...document.querySelectorAll('#scr-dgn button')].filter(e=>e.getClientRects().length).map(e=>e.getBoundingClientRect()).filter(r=>!(r.right<=a.left||r.left>=a.right||r.bottom<=a.top||r.top>=a.bottom)).length || null; })()""")
+        ok(not bad, tag + ' 入口：刻印が ボタンに 重ならない', bad)
+        if w == 320: pg.screenshot(path=str(SHOTS / 'dgn-c6-gate-320.png'))
+        ok(not errs, tag + ' エラー 0', errs)
+        ctx.close()
 
     print('[画面の大きさ]')
     for (w, h) in [(320, 568), (375, 667), (390, 844)]:

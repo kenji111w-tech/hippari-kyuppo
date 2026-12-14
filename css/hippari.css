@@ -317,6 +317,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .dg-banner b { font-size: 34px; font-weight: 900; color: #FFD43B; letter-spacing: .08em; text-shadow: 0 3px 0 #1E1012; }
 .dg-banner.win small { background: #1E9E55; }
 .dg-banner.rest small { background: #1F6FB2; }
+/* まとまり 6：フロアの はじめの 帯・たからの へや・へらす うごき */
+.dg-banner.floor { top: 30%; padding: 8px 0 10px; }
+.dg-banner.floor small { background: #4A5672; letter-spacing: .1em; font-family: inherit; font-size: 13px; }
+.dg-banner.floor b { font-family: var(--kyu-num); font-size: 44px; color: #fff; letter-spacing: .04em; }
+.dg-banner.gold small { background: #B88F0C; }
+@keyframes dgBanFade { 0% { opacity: 0; } 12% { opacity: 1; } 80% { opacity: 1; } 100% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .dg-banner { animation-name: dgBanFade; } .dg-boss .hpbar i { transition: none; } }
 @keyframes dgBan { 0% { opacity: 0; transform: scaleY(.2); } 12% { opacity: 1; transform: none; } 80% { opacity: 1; } 100% { opacity: 0; } }
 .pcard.opt canvas { background: #FFF3D6; }
 .pcard.opt h3 small { color: #1E9E55; }
@@ -357,3 +364,5 @@ button { font: inherit; color: inherit; cursor: pointer; }
   #scr-dres .dres-subs .btn:last-child:nth-child(odd) { grid-column: auto; }
   #scr-dres .sub-actions .btn { font-size: 12px; padding-left: 4px; padding-right: 4px; }
 }
+.dg-gate .dg-howto { align-self: center; width: auto; min-height: 40px; padding: 6px 20px; font-size: 14px; }
+@media (max-height: 600px) { .dg-gate .dg-howto { min-height: 36px; padding: 3px 16px; font-size: 13px; } .dg-gate .sel-note { display: none; } }
