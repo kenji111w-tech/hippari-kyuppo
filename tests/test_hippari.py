@@ -95,7 +95,8 @@ with sync_playwright() as p:
     ok(screen(pg) == 'play', '「エンドレス」でゲーム開始')
     pg.wait_for_timeout(300)
     ok(pg.evaluate("document.querySelector('.kyb-stamp').classList.contains('kyb-hide')"), 'ゲーム中は右下の刻印を隠す')
-    pg.evaluate('(()=>{const s=__hip.sim(); s.holes=[]; s.k.x=180; s.k.y=300;})()')
+    # でたらめな へやの 箱・★に じゃまされないように（へやの 形は たねで 毎回 ちがう）
+    pg.evaluate('(()=>{const s=__hip.sim(); s.holes=[]; s.rects=s.rects.filter(r=>r.kind==="wall"); s.stars.forEach(q=>{q.x=330;q.y=30;}); s.stars.length=Math.min(s.stars.length,1); s.k.x=180; s.k.y=300;})()')
     pull(pg, 100, 300, 40, 60, release=False)
     pg.wait_for_timeout(80)
     a = pg.evaluate('(()=>{const a=__hip.aim(); return a && {px:a.px, py:a.py, g:!!a.guide, hit:!!(a.guide&&a.guide.hit)}})()')
@@ -109,7 +110,7 @@ with sync_playwright() as p:
     ok(not simv(pg, 's.k.moving') and simv(pg, 's.canShoot()'), '長く はね返って 止まり、次を打てる')
     # 短すぎると 取り消し
     pull(pg, 100, 300, 6, 8); pg.wait_for_timeout(50)
-    ok(simv(pg, 's.shots') == 1, 'ずらしが 短いと 取り消し（打った数に数えない）')
+    ok(simv(pg, 's.totalShots') == 1, 'ずらしが 短いと 取り消し（打った数に数えない）')
     # 強さの頭打ち
     r = pg.evaluate('''(()=>{const S=HippariSim; const a=S.fromPull(0,60), b=S.fromPull(0,120), c=S.fromPull(0,400), d=S.fromPull(3,4);
       return [S.speedOf(a.pow), S.speedOf(b.pow), S.speedOf(c.pow), c.max, d, S.VMAX];})()''')
@@ -191,6 +192,8 @@ with sync_playwright() as p:
     ok(pg.inner_text('#res-num') == '1へや' and pg.is_visible('#res-newbest'), '結果は へやの数・★自己ベスト更新', pg.inner_text('#res-num'))
     ok(pg.inner_text('#res-grade').startswith('D') or 'D' in pg.inner_text('#res-grade'), 'ランクが出る', pg.inner_text('#res-grade'))
     ok(pg.evaluate("localStorage.getItem('hippari.best')") == '1', 'hippari.best に保存')
+    r = pg.evaluate('[0,1,2,3,4,5,6,9,10,20].map(n=>__hip.rankOf(n)[0]).join("")')
+    ok(r == 'DDCCBBAASS', 'ランクの線（v2）：S 10へや・A 6・B 4・C 2', r)
     pg.wait_for_timeout(700)
     pg.screenshot(path=str(SHOTS / 'result.png'))
     with pg.expect_download(timeout=5000) as dl:
@@ -323,8 +326,9 @@ with sync_playwright() as p:
             ok(bb and bb['y'] + bb['height'] <= h, tag + ' ' + bid + ' が最初の画面に入る', bb)
         pg.click('#btn-stage'); pg.wait_for_timeout(200)
         ok(screen(pg) == 'select', tag + ' ステージえらび')
-        lb = pg.locator('#sel-grid button').last.bounding_box()
-        ok(lb['y'] + lb['height'] <= h and lb['x'] + lb['width'] <= w + 0.5, tag + ' 30ステージが1画面に入る', lb)
+        lb = pg.locator('#sel-grid button').last.bounding_box(); tb = pg.locator('#sel-tabs button').last.bounding_box()
+        ok(lb['y'] + lb['height'] <= h and lb['x'] + lb['width'] <= w + 0.5 and tb['x'] + tb['width'] <= w + 0.5, tag + ' しょうの タブと 20ステージ（1ページ）が1画面に入る', [lb, tb])
+        ok(pg.evaluate("[...document.querySelectorAll('#sel-tabs button')].every(b=>b.scrollWidth<=b.clientWidth+1)"), tag + ' タブの 文字が はみ出さない')
         bad = pg.evaluate(STAMP_JS)
         ok(not bad, tag + ' ステージえらび：刻印がボタンに重ならない', bad)
         pg.click('#sel-grid button >> nth=0'); pg.wait_for_timeout(300)
@@ -350,8 +354,11 @@ with sync_playwright() as p:
     ok(pg.evaluate("localStorage.getItem('hippari.stars')") is None, 'はじめは ステージの記録なし')
     pg.click('#btn-stage'); pg.wait_for_timeout(200)
     ok(screen(pg) == 'select', 'タイトルの「ステージ」で ステージえらび')
-    ok(pg.locator('#sel-grid button').count() == 30, 'ステージは 30')
-    ok(pg.evaluate("[...document.querySelectorAll('#sel-grid button')].filter(b=>b.classList.contains('lock')).length") == 29, 'はじめは ステージ1 だけ遊べる')
+    NST = pg.evaluate('HippariStages.COUNT')
+    ok(NST >= 65, 'ステージは %d' % NST)
+    ok(pg.locator('#sel-grid button').count() == 20 and pg.locator('#sel-tabs button').count() == -(-NST // 20), '1ページ 20ステージ・しょうの タブ %d' % -(-NST // 20), [pg.locator('#sel-grid button').count(), pg.locator('#sel-tabs button').count()])
+    ok(pg.evaluate("[...document.querySelectorAll('#sel-grid button')].filter(b=>b.classList.contains('lock')).length") == 19, 'はじめは ステージ1 だけ遊べる')
+    ok(pg.evaluate("[...document.querySelectorAll('#sel-tabs button')].map(b=>b.className.trim())") == ['on'] + ['lock'] * (-(-NST // 20) - 1), 'はじめは 1〜20 の タブ・ほかは まだ')
     pg.click('#sel-grid button >> nth=1', force=True); pg.wait_for_timeout(150)
     ok(screen(pg) == 'select', 'まだのステージは はじまらない')
     pg.click('#sel-grid button >> nth=0'); pg.wait_for_timeout(300)
@@ -406,10 +413,57 @@ with sync_playwright() as p:
         s.holes.forEach(h=>{ objs.concat([pad]).forEach(o=>{ if(Math.hypot(o.x-h.x,o.y-h.y)<h.r+12) bad.push('あな'+(i+1)); }); });
         objs.concat([pad]).forEach(o=>{ if(o.x<26||o.x>334||o.y<26||o.y>534) bad.push('はし'+(i+1)); });
       } return bad;})()''')
-    ok(not r, '30ステージ すべて 打てる数あり・物が 箱・あな・かべに うまっていない', r)
-    pg.evaluate("localStorage.setItem('hippari.stars', JSON.stringify({'1':3,'2':2,'3':3,'4':1,'5':2,'6':3,'7':2,'8':3}))")
-    pg.reload(); pg.wait_for_timeout(400); pg.click('#btn-stage'); pg.wait_for_timeout(300)
+    ok(not r, '%dステージ すべて 打てる数あり・物が 箱・あな・かべに うまっていない' % NST, r)
+    r = pg.evaluate('HippariSim.hashStr(JSON.stringify(HippariStages.list.slice(0,30)))')
+    ok(r == 1146710434, 'ステージ 1〜30 は 前と まったく同じ（持ち主が 遊んで いる）', r)
+    # 31〜：スタート台から 1発（一筆書き）で クリアできる（solution を ほんとうの ゲームの計算で）
+    r = pg.evaluate('''(()=>{const S=HippariSim, T=HippariStages, bad=[], win=[];
+      const clr=(d,a,p)=>{ const s=new S.Sim({seed:1, stage:d}); s.probe=true; s.shoot(a,p); let n=0; while((s.k.moving||s.k.fall)&&n<2400){ s.step(1/240); n++; } return s.goalDone(); };
+      for(let i=30;i<T.COUNT;i++){ const d=T.room(i), sol=d.solution;
+        if(!sol){ bad.push('solution なし '+(i+1)); continue; }
+        const s=new S.Sim({seed:1, stage:d}); s.shoot(sol[0], sol[1]); let n=0; while(!s.over && n<240*12){ s.step(1/240); n++; }
+        if(s.over!=='clear' || s.totalShots!==1) bad.push((i+1)+':'+s.over);
+        if(!(d.limit>=2)) bad.push('limit '+(i+1));
+        // まど：solution の マス（720×20）から つながる 1発クリアの マスが 8 以上
+        const i0=Math.round(sol[0]/(2*Math.PI)*720), j0=Math.round(sol[1]*20), seen={}, q=[[i0,j0]]; let c=0; seen[i0+','+j0]=1;
+        while(q.length && c<8){ const [a,b]=q.shift(); if(!clr(d, a/720*2*Math.PI, b/20)) continue; c++;
+          for(let di=-1;di<=1;di++) for(let dj=-1;dj<=1;dj++){ const a2=(a+di+720)%720, b2=b+dj, k=a2+','+b2; if(b2<1||b2>20||seen[k]) continue; seen[k]=1; q.push([a2,b2]); } }
+        win.push(c); if(c<8) bad.push('まど '+(i+1)+':'+c);
+      } return {bad, n:win.length};})()''')
+    ok(not r['bad'] and r['n'] == NST - 30, 'ステージ 31〜%d：おてほんの 1発で ほんとうに クリア・まわりの 8マス以上も 1発クリア（指で ねらえる）' % NST, r)
+    r = pg.evaluate('''(()=>{const T=HippariStages; let g=0; for(let i=30;i<T.COUNT;i++){ const d=T.list[i].goal; if(d.combo) g|=1; if(d.targets) g|=2; if(d.flag) g|=4; if(d.stars) g|=8; } 
+      const k={pads:0,breaks:0,holes:0,gates:0,movers:0,fans:0}; for(let i=30;i<T.COUNT;i++) for(const x in k) if((T.list[i][x]||[]).length) k[x]++; return [g,k];})()''')
+    ok(r[0] == 15 and all(v >= 5 for v in r[1].values()), '31〜：お題（★・まと・旗・コンボ）と 6つの しかけを まぜて使う', r)
+    print('[ステージえらび：ページ・保存の 引きつぎ]')
+    # 前の版の 保存（1〜30 クリア）→ 31 が「つぎ」・21〜40 の ページが ひらく
+    pg.evaluate("localStorage.setItem('hippari.stars', JSON.stringify(Object.fromEntries(Array.from({length:30},(_,i)=>[String(i+1), (i%3)+1]))))")
+    pg.reload(); pg.wait_for_timeout(400)
+    ok('★ 60 / %d' % (NST * 3) in pg.inner_text('#stage-sub') and 'つぎは 31' in pg.inner_text('#stage-sub'), '前の版の 保存（30 クリア）を そのまま 読む：★60・つぎは 31', pg.inner_text('#stage-sub'))
+    pg.click('#btn-stage'); pg.wait_for_timeout(300)
+    r = pg.evaluate("[document.querySelector('#sel-grid button').dataset.n, document.querySelector('#sel-tabs button.on').textContent, [...document.querySelectorAll('#sel-grid button')].map(b=>b.className)]")
+    ok(r[0] == '21' and r[1].startswith('21〜40') and r[2][:10] == ['clear'] * 10 and r[2][10] == 'next' and r[2][11:] == ['lock'] * 9, 'つぎ（31）の ある ページ 21〜40 が ひらく・クリア／つぎ／まだ', r)
+    ok('★21/60' in r[1], 'タブに その しょうの ★（21〜30 の ★21）', r[1])
     pg.screenshot(path=str(SHOTS / 'select.png'))
+    pg.click('#sel-tabs button >> nth=0'); pg.wait_for_timeout(150)
+    ok(pg.evaluate("document.querySelector('#sel-grid button').dataset.n") == '1' and pg.locator('#sel-grid button.clear').count() == 20, 'タブ 1〜20 に もどれる')
+    pg.click('#sel-tabs button >> nth=2'); pg.wait_for_timeout(150)
+    ok(pg.evaluate("document.querySelector('#sel-grid button').dataset.n") == '41' and pg.locator('#sel-grid button.lock').count() == 20, 'タブ 41〜60：まだ（うすい）')
+    pg.click('#sel-grid button >> nth=0', force=True); pg.wait_for_timeout(150)
+    ok(screen(pg) == 'select', 'まだのステージは はじまらない')
+    pg.click('#sel-tabs button >> nth=1'); pg.wait_for_timeout(150)
+    pg.click('#sel-grid button >> nth=10'); pg.wait_for_timeout(400)
+    ok(screen(pg) == 'play' and pg.inner_text('#goal-no') == '31', 'ステージ31 が はじまる', pg.inner_text('#goal-no'))
+    sol = pg.evaluate('HippariStages.list[30].solution')
+    pg.evaluate('(a)=>{__hip.sim().shoot(a[0], a[1]);}', sol)
+    pg.wait_for_function('__hip.screen()==="result"', timeout=15000)
+    ok('クリア' in pg.inner_text('#res-reason') and pg.evaluate("JSON.parse(localStorage.getItem('hippari.stars'))['31']") == 3, 'ステージ31 を 1発で クリア → ★3 を 保存', pg.inner_text('#res-reason'))
+    pg.click('#btn-select'); pg.wait_for_timeout(300)
+    ok(pg.evaluate("document.querySelector('#sel-grid button').dataset.n") == '21' and pg.locator('#sel-grid button.next').inner_text().startswith('32'), 'ステージえらびに もどると 同じ ページ・つぎは 32')
+    for no in (40, 60):
+        pg.evaluate('__hip.start("stage", %d)' % no); pg.wait_for_timeout(2200)
+        pg.screenshot(path=str(SHOTS / ('stage-%d.png' % no)))
+        ok(pg.inner_text('#goal-no') == str(no), 'ステージ%d の 写真' % no)
+    pg.evaluate('__hip.finish("quit")'); pg.wait_for_timeout(200)
     ok(not errs, 'ステージ エラー 0', errs)
     ctx.close()
     b.close()

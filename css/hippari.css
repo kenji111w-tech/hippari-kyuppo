@@ -165,6 +165,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sel-grid button.next { background: var(--water); color: #fff; border-color: var(--o-ink); }
 .sel-grid button.next i { color: #fff; }
 .sel-grid button.lock { opacity: .4; background: #EEF5F7; box-shadow: none; }
+.sel-grid button[data-cut] { border-width: 3px; border-color: #E0471F; }
+.sel-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 5px; }
+.sel-tabs button {
+  border-radius: 10px; border: 2px solid var(--o-ink); background: #fff; padding: 4px 0 3px; color: var(--o-ink);
+  font-family: var(--kyu-num); font-size: 14px; font-weight: 800; line-height: 1.1; display: flex; flex-direction: column; align-items: center; gap: 1px;
+  box-shadow: 0 2px 0 var(--grout); touch-action: manipulation; white-space: nowrap; min-height: 44px; justify-content: center;
+}
+.sel-tabs button i { font-style: normal; font-size: 11px; color: #B8860B; font-family: sans-serif; }
+.sel-tabs button.on { background: var(--o-ink); color: #fff; }
+.sel-tabs button.on i { color: #FFD43B; }
+.sel-tabs button.lock { opacity: .55; }
+.sel-tabs button.lock i { color: #4A5672; }
+.sel-tabs button.on.lock i { color: #fff; }
 .sel-note { margin: 0; text-align: center; font-size: 13px; font-weight: 700; color: #4A5672; }
 .goalbar {
   display: flex; align-items: center; gap: 8px; padding: 5px 10px; background: #FFF7D6; border-bottom: 2px solid var(--grout);

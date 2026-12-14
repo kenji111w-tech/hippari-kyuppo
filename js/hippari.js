@@ -60,17 +60,34 @@
     $('stage-sub').textContent = '★ ' + totalStars() + ' / ' + STG.COUNT * 3 + '　つぎは ' + nextStage();
   }
 
-  /* ---------- ステージえらび ---------- */
+  /* ---------- ステージえらび（20ずつの しょう＝ページ） ---------- */
+  var PAGE = STG.CHAPTER || 20, selPage = -1;
+  function pages() { return Math.ceil(STG.COUNT / PAGE); }
+  function pageOf(n) { return Math.floor((n - 1) / PAGE); }
   function renderSelect() {
-    var html = '', nx = nextStage();
-    for (var n = 1; n <= STG.COUNT; n++) {
-      var st = starsOf(n), lk = !unlocked(n), cls = lk ? 'lock' : st ? 'clear' : n === nx ? 'next' : '';
+    var nx = nextStage(), m = starsMap(), np = pages();
+    if (selPage < 0 || selPage >= np) selPage = pageOf(nx);
+    var tabs = '';
+    for (var p = 0; p < np; p++) {
+      var a = p * PAGE + 1, b = Math.min(STG.COUNT, a + PAGE - 1), got = 0;
+      for (var k = a; k <= b; k++) got += +m[k] || 0;
+      var lk = !unlocked(a);
+      tabs += '<button role="tab" data-p="' + p + '" class="' + (p === selPage ? 'on' : '') + (lk ? ' lock' : '') + '" aria-selected="' + (p === selPage) + '">' + a + '〜' + b + '<i>' + (lk ? 'まだ' : '★' + got + '/' + (b - a + 1) * 3) + '</i></button>';
+    }
+    $('sel-tabs').innerHTML = tabs;
+    var html = '', a0 = selPage * PAGE + 1, b0 = Math.min(STG.COUNT, a0 + PAGE - 1);
+    for (var n = a0; n <= b0; n++) {
+      var st = starsOf(n), lk2 = !unlocked(n), cls = lk2 ? 'lock' : st ? 'clear' : n === nx ? 'next' : '';
       var star = st ? '★★★'.slice(0, st) + '<span class="no">' + '★★★'.slice(st) + '</span>' : '';
-      html += '<button class="' + cls + '" data-n="' + n + '"' + (lk ? ' aria-disabled="true"' : '') + ' aria-label="ステージ' + n + (st ? ' ★' + st : lk ? ' まだ' : '') + '">' + n + '<i>' + star + '</i></button>';
+      html += '<button class="' + cls + '" data-n="' + n + '"' + (n % 10 === 0 && n > 30 ? ' data-cut="1"' : '') + (lk2 ? ' aria-disabled="true"' : '') + ' aria-label="ステージ' + n + (st ? ' ★' + st : lk2 ? ' まだ' : '') + '">' + n + '<i>' + star + '</i></button>';
     }
     $('sel-grid').innerHTML = html;
     $('sel-stars').textContent = '★ ' + totalStars();
   }
+  $('sel-tabs').addEventListener('click', function (e) {
+    var b = e.target.closest('button'); if (!b) return;
+    selPage = +b.getAttribute('data-p'); SND.tap(); renderSelect();
+  });
   $('sel-grid').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     var n = +b.getAttribute('data-n');
@@ -106,6 +123,7 @@
     clearTimeout(endTimer);
     mode = m || 'normal';
     stageNo = mode === 'stage' ? Math.max(1, Math.min(STG.COUNT, n || nextStage())) : 0;
+    if (stageNo) selPage = pageOf(stageNo);
     var seed;
     if (mode === 'daily') {
       var date = jstDate();
@@ -151,12 +169,13 @@
     if (why !== 'clear') kyuSay(nb ? '自己ベスト更新！ ひっぱり名人〜' : why === 'quit' ? 'また ひっぱりにきてね' : why === 'shots' ? '打てる数が なくなっちゃった！ もう一回？' : 'もう一回？');
   }
 
-  /* ランク（エンドレス・今日の1回＝へやの数）【仮決め：docs/spec.md 9.】 */
+  /* ランク（エンドレス・今日の1回＝へやの数）【v2 の ボット（greedy 平均 約6へや）で 決め直し：docs/spec.md 9.2】 */
+  var RANKS = [10, 6, 4, 2];   // S・A・B・C の 下の線
   function rankOf(s) {
-    if (s >= 14) return ['S', 'ひっぱり名人'];
-    if (s >= 9) return ['A', 'ぽよん上手'];
-    if (s >= 5) return ['B', 'びよーん'];
-    if (s >= 2) return ['C', 'ぽーん'];
+    if (s >= RANKS[0]) return ['S', 'ひっぱり名人'];
+    if (s >= RANKS[1]) return ['A', 'ぽよん上手'];
+    if (s >= RANKS[2]) return ['B', 'びよーん'];
+    if (s >= RANKS[3]) return ['C', 'ぽーん'];
     return ['D', 'よちよち'];
   }
 

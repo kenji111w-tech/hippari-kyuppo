@@ -5,7 +5,7 @@
 'use strict';
 global.window = global;
 var path = require('path'), root = path.join(__dirname, '..');
-require(path.join(root, 'js/art.js')); require(path.join(root, 'js/sim.js')); require(path.join(root, 'js/stages.js'));
+require(path.join(root, 'js/art.js')); require(path.join(root, 'js/sim.js')); require(path.join(root, 'js/stages.js')); require(path.join(root, 'js/stages2.js'));
 var S = window.HippariSim, ST = window.HippariStages, DT = 1 / 240;
 var NOISE_A = +(process.env.NOISE_A || 0.035), NOISE_P = +(process.env.NOISE_P || 0.06);
 var NA = +(process.env.NA || 48), POWS = (process.env.POWS || '0.2,0.45,0.7,1').split(',').map(Number);
@@ -82,7 +82,7 @@ function oneShot(def) {
 module.exports = { play: play, greedy: greedy, oneShot: oneShot };
 
 if (require.main === module) {
-  var what = process.argv[2] || 'all', N = +(process.argv[3] || 6), from = +(process.argv[4] || 1), to = +(process.argv[5] || 30);
+  var what = process.argv[2] || 'all', N = +(process.argv[3] || 6), from = +(process.argv[4] || 1), to = +(process.argv[5] || ST.list.length);
   var kinds = (process.env.KINDS || 'greedy,random').split(',');
   if (what === 'oneshot') {
     var none = [];
