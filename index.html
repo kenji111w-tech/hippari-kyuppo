@@ -89,11 +89,13 @@
     <span>ターン<b id="dg-turn">0</b></span>
     <span class="dg-pw" id="dg-capbox">パワー上限<b id="dg-cap">5</b></span>
     <button class="dg-pows" id="dg-pows" type="button" aria-label="もっている ちから（一覧）" hidden></button>
+    <div class="dg-boss" id="dg-boss" hidden><span class="nm" id="dg-boss-name">ドッスン山</span><div class="hpbar" role="progressbar" aria-label="ボスの HP" id="dg-boss-bar"><i id="dg-boss-fill"></i><s></s></div><b id="dg-boss-hp">40/40</b></div>
   </div>
   <div class="stage" id="stage">
     <canvas id="cv" aria-label="へや。押したまま うしろへ ずらして はなすと キュッポが飛びます"></canvas>
     <div class="warn" id="warn" aria-live="polite"></div>
     <div class="mode-tag" id="mode-tag"></div>
+    <div class="dg-banner" id="dg-banner" hidden><small id="dg-banner-sub">BOSS</small><b id="dg-banner-main">ドッスン山</b></div>
     <div class="dg-veil" id="dg-veil" hidden>
       <div class="clr"><span id="dg-veil-tag">B1 クリア</span></div>
       <h2 id="dg-veil-title">ちからを 1つ えらぶ</h2>

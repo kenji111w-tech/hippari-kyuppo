@@ -610,14 +610,23 @@
     $('scr-play').classList.toggle('dg', on);
     $('dg-floor').hidden = !on; $('dg-hearts').hidden = !on; $('dg-bar').hidden = !on;
     document.querySelector('.hud-score').hidden = on; $('goalbar').hidden = on;
-    $('dg-veil').hidden = true;
+    $('dg-veil').hidden = true; $('dg-banner').hidden = true;
   }
   function dgUpdateHud(force) {
-    var s = sim, left = s.alive().length;
-    var key = s.floor + '|' + s.hearts + '|' + s.heartsMax + '|' + left + '|' + s.acornTotal() + '|' + s.turns + '|' + JSON.stringify(s.pows);
+    var s = sim, left = s.alive().length, bs = s.boss;
+    var key = s.floor + '|' + s.hearts + '|' + s.heartsMax + '|' + left + '|' + s.acornTotal() + '|' + s.turns + '|' + JSON.stringify(s.pows) + '|' + (bs ? bs.hp + ',' + bs.angry : '');
     if (!force && key === hudKey) return;
     hudKey = key;
-    $('dg-floor').textContent = 'B' + s.floor;
+    $('dg-floor').textContent = bs ? 'BOSS' : 'B' + s.floor;
+    $('dg-floor').classList.toggle('boss', !!bs);
+    $('dg-floor').setAttribute('aria-label', 'B' + s.floor + (bs ? ' ボス' : ''));
+    $('dg-bar').classList.toggle('boss', !!bs); $('dg-boss').hidden = !bs;
+    if (bs) {   // ボスの HP バー（2行目の かわり）
+      $('dg-boss-name').textContent = bs.name; $('dg-boss-hp').textContent = bs.hp + '/' + bs.max;
+      $('dg-boss-fill').style.width = (100 * bs.hp / bs.max) + '%';
+      $('dg-boss-bar').setAttribute('aria-valuenow', bs.hp); $('dg-boss-bar').setAttribute('aria-valuemax', bs.max);
+      $('dg-boss').classList.toggle('angry', !!bs.angry);
+    }
     var h = '', mx = Math.max(s.heartsMax, s.hearts);
     for (var i = 0; i < mx; i++) h += heartSVG(i < s.hearts, i >= s.hearts && i < dgPrevHearts);
     $('dg-hearts').innerHTML = h; $('dg-hearts').setAttribute('aria-label', 'ハート ' + s.hearts + '/' + mx);
@@ -649,6 +658,56 @@
   $('dg-pows').onclick = function (e) { e.stopPropagation(); SND.tap(); openPows(); };
   $('pows-close').onclick = closePows;
   $('pows-modal').addEventListener('click', function (e) { if (e.target === this) closePows(); });
+  /* 帯（ボスの 登場・たおした・やすみ部屋） */
+  var banT = 0;
+  function banner(sub, main, cls, ms) {
+    var b = $('dg-banner');
+    $('dg-banner-sub').textContent = sub; $('dg-banner-main').textContent = main;
+    b.className = 'dg-banner' + (cls ? ' ' + cls : ''); b.hidden = false;
+    b.style.animation = 'none'; void b.offsetWidth; b.style.animation = '';
+    clearTimeout(banT); banT = setTimeout(function () { b.hidden = true; }, ms || 1800);
+  }
+  /* フロアに 入った とき：ボスは 上から ドスン（1.8秒 打てない）・やすみ部屋は 2択・たからの へやは おしらせ */
+  function enterFloor(first) {
+    var s = sim, f = s.floor;
+    if (s.kind !== 'normal') { clearTimeout(warnTimer); $('warn').className = 'warn'; }
+    if (s.kind === 'boss') {
+      s.introT = D.INTRO_T;
+      banner('BOSS', s.boss.name, '', 1800);
+      SND.pull(0.2);
+    } else if (s.kind === 'rest') {
+      banner('B' + f, 'やすみ部屋', 'rest', 1200);
+      showRest();
+    } else if (s.kind === 'treasure') {
+      showWarn('B' + f + '：たからの へや！ スイッチで とびらを ひらこう', 2200, 'info');
+    } else if (!first) {
+      var nw = D.ORDER.filter(function (t) { return D.ETYPES[t].from === f; })[0];
+      showWarn(nw ? 'B' + f + '：あたらしい テキ「' + D.ETYPES[nw].name + '」' : 'B' + f, nw ? 1800 : 1100, 'info');
+    }
+  }
+  /* やすみ部屋：「ハート +3」か「ちからを 1まい」（どちらも 2回 タップで 決定） */
+  function showRest() {
+    var s = sim;
+    $('dg-veil-tag').textContent = 'B' + s.floor + ' やすみ部屋';
+    $('dg-veil-title').textContent = 'ひとやすみ。どちらか 1つ';
+    $('dg-veil-gain').innerHTML = '<span>ハート<b>' + s.hearts + '/' + s.heartsMax + '</b></span><span>どんぐり<b>' + s.acornTotal() + '</b></span>';
+    $('dg-cards').hidden = false; $('dg-acts').hidden = false; $('btn-dg-next').hidden = true;
+    $('dg-veil').hidden = false;
+    renderOpts();
+  }
+  function renderOpts() {
+    var s = sim, box = $('dg-cards'), nh = Math.min(s.heartsMax, s.hearts + D.REST_HEARTS);
+    cardList = ['@heart', '@pow']; cardSel = -1;
+    var O = { '@heart': ['ハート +' + D.REST_HEARTS, s.hearts + ' → ' + nh, 'ハートを <b>' + D.REST_HEARTS + '</b> 回ふく（最大 ' + s.heartsMax + ' まで）'],
+      '@pow': ['ちからを 1まい', '3まいから', 'ちから カードを <b>3まい</b> から 1まい えらぶ'] };
+    box.innerHTML = cardList.map(function (id, i) {
+      return '<button class="pcard opt" type="button" role="option" aria-selected="false" data-i="' + i + '"><canvas data-k="' + id + '"></canvas><div><span class="rar">やすむ</span><h3>' + O[id][0] + '<small>' + O[id][1] + '</small></h3><p>' + O[id][2] + '</p></div></button>';
+    }).join('');
+    var px = window.innerHeight <= 600 ? 46 : window.innerHeight <= 700 ? 58 : 80, dpr = Math.min(2, window.devicePixelRatio || 1);
+    [].forEach.call(box.querySelectorAll('canvas'), function (c) { c.width = Math.round(px * dpr); c.height = Math.round(px * dpr); var g = c.getContext('2d'); g.setTransform(px * dpr / 86, 0, 0, px * dpr / 86, 0, 0); D.drawOptIcon(g, c.getAttribute('data-k')); });
+    [].forEach.call(box.querySelectorAll('.pcard'), function (b) { b.onclick = function () { pickCard(+b.getAttribute('data-i')); }; });
+    $('btn-dg-pick').disabled = true; $('btn-dg-reroll').hidden = true;
+  }
   /* ちから カード 3まい：タップで えらぶ → もう一度 タップ（か「これにする」）で 決定。えらびなおしは 1ランに 1回 */
   var cardList = [], cardSel = -1, cardRoll = 0;
   function renderCards() {
@@ -661,7 +720,7 @@
     var px = window.innerHeight <= 600 ? 46 : window.innerHeight <= 700 ? 58 : 80;
     [].forEach.call(box.querySelectorAll('canvas'), function (c) { powCanvas(c, c.getAttribute('data-k'), px); });
     [].forEach.call(box.querySelectorAll('.pcard'), function (b) { b.onclick = function () { pickCard(+b.getAttribute('data-i')); }; });
-    $('btn-dg-pick').disabled = true;
+    $('btn-dg-pick').disabled = true; $('btn-dg-reroll').hidden = false;
     $('btn-dg-reroll').disabled = s.rerolls <= 0;
     $('dg-reroll-n').textContent = 'のこり ' + s.rerolls;
   }
@@ -677,15 +736,23 @@
     $('btn-dg-pick').disabled = false;
   }
   function confirmCard() {
-    if (cardSel < 0 || !sim || !sim.cleared) return;
+    if (cardSel < 0 || !sim) return;
     var id = cardList[cardSel];
+    if (id === '@heart' || id === '@pow') {   // やすみ部屋の 2択
+      if (!sim.restChoose(id === '@heart' ? 'heart' : 'pow')) return;
+      SND.star(3); cardList = []; cardSel = -1;
+      if (id === '@heart') { showWarn('ハート +' + sim.restGot + '！', 1200, 'good'); dgNext(); return; }
+      cardRoll = 0; $('dg-veil-title').textContent = 'ちからを 1つ えらぶ';
+      renderCards(); return;
+    }
+    if (!sim.cleared) return;
     sim.takePow(id); SND.star(3);
     showWarn(D.POWERS[id].name + ' Lv' + sim.lv(id) + '！', 1200, 'good');
     cardList = []; cardSel = -1;
     dgNext();
   }
   function rerollCards() {
-    if (!sim || sim.rerolls <= 0 || !cardList.length) return;
+    if (!sim || sim.rerolls <= 0 || !cardList.length || cardList[0].charAt(0) === '@') return;
     sim.rerolls--; cardRoll++; SND.pad();
     renderCards();
   }
@@ -705,15 +772,23 @@
     boom: function () { SND.brk(); },
     spawn: function () { SND.pad(); },
     enemyTurn: function (r) { if (r.attacks && !r.hits) showWarn('よけた！', 800, 'good'); },
+    sw: function () { SND.sw(); showWarn('とびらが ひらいた', 1000, 'info'); },
+    chest: function () { SND.flag(); showWarn('たからばこ！ どんぐり +' + D.CHEST_ACORNS, 1300, 'good'); },
+    weak: function () { SND.star(4); },
+    angry: function (e) { SND.undo(); showWarn(e.name + 'が おこった！ カウントが へる', 1500); },
+    bigAttack: function () { SND.brk(); try { if (navigator.vibrate) navigator.vibrate([40, 30, 80]); } catch (e) {} },
+    land: function () { SND.brk(); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {} },
+    bossDown: function (e) { SND.best(); banner('たおした！', e.name, 'win', 1800); kyuSay('やったー！ ' + e.name + 'を たおした', { pos: 'top', ms: 1600 }); },
     allDown: function (f) { SND.room(); showWarn('ぜんぶ たおした！', 1000, 'good'); var sd = sim.seed; if (f < D.FLOORS) setTimeout(function () { D.genFloor(sd, f + 1); }, 60); },   // つぎの へやを 先に 作っておく
     floorClear: function (f) {
       SND.best();
       var s = sim;
-      $('dg-veil-tag').textContent = 'B' + f + ' クリア';
-      $('dg-veil-gain').innerHTML = '<span>どんぐり<b>' + s.acornTotal() + '</b></span><span>ハート<b>' + s.hearts + '</b></span><span>ターン<b>' + s.turn + '</b></span>';
+      var bossF = s.kind === 'boss';
+      $('dg-veil-tag').textContent = bossF ? 'B' + f + ' ボス たおした' : 'B' + f + ' クリア';
+      $('dg-veil-gain').innerHTML = (bossF ? '<span>ボス<b>+' + D.BOSS_ACORNS + '</b></span>' : '') + '<span>どんぐり<b>' + s.acornTotal() + '</b></span><span>ハート<b>' + s.hearts + '</b></span><span>ターン<b>' + s.turn + '</b></span>';
       cardRoll = 0; cardList = [];
       var isLast = f >= D.FLOORS, any = !isLast && s.cards(0).length > 0;
-      $('dg-veil-title').textContent = isLast ? 'さいごの フロアを クリア！' : any ? 'ちからを 1つ えらぶ' : 'ぜんぶ たおした！';
+      $('dg-veil-title').textContent = isLast ? 'さいごの フロアを クリア！' : any ? (bossF ? 'ごほうび：ちからを 1つ（レア いじょう あり）' : 'ちからを 1つ えらぶ') : 'ぜんぶ たおした！';
       $('dg-cards').hidden = !any; $('dg-acts').hidden = !any; $('btn-dg-next').hidden = any;
       $('btn-dg-next').textContent = isLast ? 'けっかへ' : 'B' + (f + 1) + ' へ すすむ';
       $('dg-veil').hidden = false;
@@ -721,8 +796,7 @@
     },
     newFloor: function (f) {
       hudKey = ''; saveRun();
-      var nw = D.ORDER.filter(function (t) { return D.ETYPES[t].from === f; })[0];
-      showWarn(nw ? 'B' + f + '：あたらしい テキ「' + D.ETYPES[nw].name + '」' : 'B' + f, nw ? 1800 : 1100, 'info');
+      enterFloor(false);
     },
     over: function (why) {
       SND.over();
@@ -755,6 +829,7 @@
     if (!save) { var m = dgMeta(); m.runs++; store.set('dg', m); }
     showWarn(save ? 'つづきから B' + sim.floor : 'B1：テキを ぜんぶ たおそう', 1500, 'info');
     if (!save && sim.floor === 1) kyuSay('かべで はね返るほど 強くなるよ！', { ms: 2400 });
+    enterFloor(true);
     window.__hipStartedAt = performance.now();
   }
   function dgNext() {
@@ -774,7 +849,7 @@
     if (nb) m.best = { floor: reached, score: sc };
     store.set('dg', m);
     store.del('dg.run');
-    lastResult = { mode: 'dungeon', why: why, floor: reached, score: sc, kills: s.kills, turns: s.turns, acorns: Object.assign({}, s.acorns), got: got, total: m.acorns,
+    lastResult = { mode: 'dungeon', why: why, floor: reached, score: sc, kills: s.kills, bosses: s.bosses, turns: s.turns, acorns: Object.assign({}, s.acorns), got: got, total: m.acorns,
       newBest: nb && reached > 1, hearts: s.hearts, pows: Object.assign({}, s.pows), picks: s.picks.slice(), ms: runMs + (performance.now() - runT0), date: jstDate() };
     renderDres();
     show('dres');
@@ -788,9 +863,9 @@
     n.style.animation = 'none'; void n.offsetWidth; n.style.animation = '';
     $('dres-grade').innerHTML = '<b>' + rk[0] + '</b><span>' + rk[1] + '</span>';
     $('dres-newbest').hidden = !r.newBest;
-    $('dres-stats').innerHTML = '<div><b>' + r.kills + '</b><span>たおした</span></div><div><b>' + r.turns + '</b><span>ターン</span></div><div><b>' + r.score + '</b><span>スコア</span></div><div><b>' + Math.floor(sec / 60) + ':' + ('0' + sec % 60).slice(-2) + '</b><span>じかん</span></div>';
+    $('dres-stats').innerHTML = '<div><b>' + r.kills + '</b><span>' + (r.bosses ? 'たおした（ボス' + r.bosses + '）' : 'たおした') + '</span></div><div><b>' + r.turns + '</b><span>ターン</span></div><div><b>' + r.score + '</b><span>スコア</span></div><div><b>' + Math.floor(sec / 60) + ':' + ('0' + sec % 60).slice(-2) + '</b><span>じかん</span></div>';
     $('dres-loot').innerHTML = '<div class="row"><i class="acorn-ic"></i><span class="big">+' + r.got + '<small>どんぐり</small></span><span class="tot">もちもの<b>' + r.total + '</b></span></div>' +
-      '<div class="split"><span>テキ<b>' + r.acorns.enemy + '</b></span><span>フロア<b>' + r.acorns.floor + '</b></span><span>われる箱<b>' + r.acorns.box + '</b></span></div>' +
+      '<div class="split"><span>テキ<b>' + r.acorns.enemy + '</b></span><span>フロア<b>' + r.acorns.floor + '</b></span><span>われる箱<b>' + r.acorns.box + '</b></span>' + (r.acorns.boss ? '<span>ボス<b>' + r.acorns.boss + '</b></span>' : '') + (r.acorns.chest ? '<span>たからばこ<b>' + r.acorns.chest + '</b></span>' : '') + '</div>' +
       (r.picks && r.picks.length ? '<div class="dres-pows"><span>ちから</span>' + r.picks.map(function (id) { var P = D.POWERS[id]; return '<i class="' + P.rar + '" title="' + P.name + '">' + P.ic + (r.pows[id] > 1 ? '<sub>' + r.pows[id] + '</sub>' : '') + '</i>'; }).join('') + '</div>' : '') +
       '<div class="note">どんぐりで「ちから」や きせかえを 解放できるように なるよ（つぎの 版）</div>';
   }
