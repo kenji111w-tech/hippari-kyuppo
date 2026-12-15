@@ -1,4 +1,4 @@
-/* ひっぱりキュッポ：調整用の自動プレイ（node tools/bot.js [stages|endless|all|oneshot] [たねの数] [から] [まで]）
+/* ひっぱりキュッポ：調整用の自動プレイ（node tools/bot.js [stages|endless|all|oneshot|dungeon] [たねの数] [から] [まで]）
    random：でたらめな向き・強さ / greedy：向き48×強さ4 の192通りを 止まるまで先読みして いちばん良いもの。
    どちらも 人の手のぶれ（向き ±0.012・強さ ±2%）を たねで入れる。LIMIT=0 で 打てる数なし（何発でクリアするか）。
    oneshot：スタート台から 1発で クリアできる 向き・強さを さがす（NA1×NP1 通り・ぶれなし）。 */
@@ -84,6 +84,10 @@ module.exports = { play: play, greedy: greedy, oneShot: oneShot };
 if (require.main === module) {
   var what = process.argv[2] || 'all', N = +(process.argv[3] || 6), from = +(process.argv[4] || 1), to = +(process.argv[5] || ST.list.length);
   var kinds = (process.env.KINDS || 'greedy,random').split(',');
+  if (what === 'dungeon') {   // ダンジョン（v3）：tools/dbot.js（greedy・random・たね N）
+    require('child_process').spawnSync(process.execPath, [path.join(__dirname, 'dbot.js'), String(process.argv[3] || 30)], { stdio: 'inherit' });
+    return;
+  }
   if (what === 'oneshot') {
     var none = [];
     ST.list.forEach(function (st, i) {

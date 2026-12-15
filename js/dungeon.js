@@ -26,10 +26,10 @@
   };
   /* ボス（まとまり 4）：ドッスン山。小わざ（cnt）＝まわり 110 に ドスン −1、大わざ（cntB・★）＝へやの 左／右 半分に いわ ふらし −2（ねらう がわは いつも 予告）、
      4ターンごとに ポムリンを 1体（おとも）。うしろ（上がわ）の ひび＝よわてん：ダメ ×2。HP が 半分を 切ると おこった（カウント −1・最小 2）【数字は 仮決め・spec 9】 */
-  ETYPES.boss = { name: 'ドッスン山', hp: 40, cnt: 3, cntB: 5, zone: 110, cost: 0, from: 999, drop: 0, r: 44, boss: true, big: 2, spawnEvery: 4, weak: 0.6,
+  ETYPES.boss = { name: 'ドッスン山', hp: 160, cnt: 3, cntB: 5, zone: 110, cost: 0, from: 999, drop: 0, r: 44, boss: true, big: 2, spawnEvery: 4, weak: 0.6,
     atk: 'ドスン（まわり 110）・★いわ ふらし（半分・−2）・おとも' };
   /* B10＝ドッスン山。B20・B30 は（TODO：ヒュルル・ゴトゴト）いまは ドッスン山の 色ちがい・HP を ふやして 仮置き */
-  var BOSSES = { 1: { name: 'ドッスン山', hp: 40, tint: 0 }, 2: { name: 'ドッスン山 改', hp: 70, tint: 1 }, 3: { name: 'ドッスン山 王', hp: 110, tint: 2 } };
+  var BOSSES = { 1: { name: 'ドッスン山', hp: 160, tint: 0 }, 2: { name: 'ドッスン山 改', hp: 270, tint: 1 }, 3: { name: 'ドッスン山 王', hp: 380, tint: 2 } };   // まとまり 7：40／70／110 → 160／270／380（ボット greedy で 6〜9発）
   var BOSS_HIT_CD = 0.5;   // ボスは 大きいので はさまって 連打に ならないよう 0.5秒に 1回【仮決め】
   var INTRO_T = 1.8, INTRO_LAND = 0.9;   // ボスの 登場（上から ドスン）：UI が introT＝1.8 を 入れる。0.9 で 着地
   var BOSS_ACORNS = 20, BOSS_HEARTS = 2, REST_HEARTS = 3, CHEST_ACORNS = 10, CHEST_HEARTS = 1, TREASURE_BUDGET = 0.7;
@@ -37,7 +37,7 @@
   function kindOf(f) { var m = f % 10; return m === 0 ? 'boss' : m === 5 ? 'rest' : m === 7 ? 'treasure' : 'normal'; }
   function bossLv(f) { return Math.max(1, Math.min(3, Math.round(f / 10))); }
   var ORDER = ['pomu', 'toge', 'ponpo', 'fuwa', 'kachi', 'sumo', 'mirror'];
-  var STRONG_FROM = 9, STRONG_P = 0.15, MAX_ENEMIES = 6;
+  var STRONG_FROM = 9, STRONG_P = 0.3, MAX_ENEMIES = 6;
 
   /* ---------- ちから（まとまり 3：はじめの 8しゅ）【数字は 仮決め・spec 6.2】 ----------
      rar：n＝ふつう・r＝レア・s＝すごい。eff(Lv)：その Lv の ききめ（カードには「つぎの Lv」だけ 書く） */
@@ -54,8 +54,11 @@
   var POW_ORDER = ['spring', 'rocket', 'round', 'tough', 'magnet', 'pierce', 'crit', 'comet'];
   var RARITY = { n: 0.65, r: 0.28, s: 0.07 }, REROLLS = 1;
   function mix(seed, tag) { return S.hashStr((seed >>> 0) + ':' + tag); }
-  function budget(f) { return 2 + Math.floor(f * 0.7); }
-  function hpAt(base, f) { return Math.max(1, Math.round(base * (1 + 0.07 * (f - 1)))); }
+  /* むずかしさの 係数（まとまり 7：tools/dbot.js の ボットで 決める。ボットは window.__dgTune で ためしに かえられる） */
+  /* まとまり 7 で 決めた（ボット greedy・たね 30）：予算 2＋1.0f（もとは 0.7f）・HP ×(1＋0.12(f−1))（もとは 0.07）・つよい テキ 30%（もとは 15%）で こうげき −2 */
+  var TUNE = Object.assign({ budB: 2, budK: 1.0, hpK: 0.12, strongP: STRONG_P, strongDmg: 2 }, window.__dgTune || {});
+  function budget(f) { return TUNE.budB + Math.floor(f * TUNE.budK); }
+  function hpAt(base, f) { return Math.max(1, Math.round(base * (1 + TUNE.hpK * (f - 1)))); }
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 
   /* ---------- へやの わく 16（手がき）：walls＝かならず 置く かべ、boxes＝箱の 置き場の 候補、from＝出はじめ ---------- */
@@ -173,7 +176,7 @@
       var avail = ORDER.filter(function (t) { return ETYPES[t].from <= f; });
       var list = [], left = tre ? Math.floor(budget(f) * TREASURE_BUDGET) : budget(f), strongAt = -1;
       avail.forEach(function (t) { if (ETYPES[t].from === f) { list.push(t); left -= ETYPES[t].cost; } });
-      if (f >= STRONG_FROM && rand() < STRONG_P) {
+      if (f >= STRONG_FROM && rand() < TUNE.strongP) {
         var sc = avail.filter(function (t) { return ETYPES[t].cost * 2 <= left; });
         if (sc.length) { var st = sc[Math.floor(rand() * sc.length)]; strongAt = list.length; list.push(st); left -= ETYPES[st].cost * 2; }
       }
@@ -570,7 +573,7 @@
       if (z === 'spawn') { if (self.spawnPomu(e, r)) res.spawns++; return; }   // スモリン：ポムリンを 出す
       if (z === 'help') { helpers.push(e); return; }                           // ハネカエル：あとで まわりを 助ける
       res.attacks++; res.types[e.t] = 1;
-      if (self.inZone(e, k.x, k.y)) { res.hits++; self.hurt(1, e.t); }
+      if (self.inZone(e, k.x, k.y)) { res.hits++; self.hurt(e.strong ? TUNE.strongDmg : 1, e.t); }
       else self.say(k.x, k.y - 30, 'セーフ！', '#1E9E55');
       if (e.t === 'ponpo') { e.dead = true; e.die = 1; e.boom = 1; self.burst(e.x, e.y, '#FFB020', 16); self.bump(0.45); self.flash('#FFB020', 0.18); self.ring(e.x, e.y, '#FFB020', 40); if (self.ev.boom) self.ev.boom(e); }   // じばく：きえる（どんぐり なし）
     });
@@ -1153,7 +1156,7 @@
     var e = o.tip;
     if (e && !e.dead) {
       var T = ETYPES[e.t], act = T.zone === 'spawn' ? 'ポムリンを 出す' : T.zone === 'help' ? 'まわりを 助ける' : 'こうげき';
-      var l1 = (e.strong ? 'つよい ' : '') + (e.name || T.name) + '  HP ' + e.hp + '/' + e.max, l2 = 'つぎ ' + (e.cnt <= 1 ? act + '！' : 'あと ' + e.cnt + 'ターン'), l3 = T.atk;
+      var l1 = (e.strong ? 'つよい ' : '') + (e.name || T.name) + '  HP ' + e.hp + '/' + e.max, l2 = 'つぎ ' + (e.cnt <= 1 ? act + '！' : 'あと ' + e.cnt + 'ターン') + (e.strong && (typeof T.zone === 'number' || T.zone === 'sure' || T.zone === 'beam') ? '（♥ −' + TUNE.strongDmg + '）' : ''), l3 = T.atk;
       if (e.t === 'boss') { l2 = 'ドスン あと ' + e.cnt + '・★いわ あと ' + e.cntB + (e.angry ? '（おこった）' : ''); l3 = 'よわてん：うしろ（上）の ひび ×2'; }
       g.font = '800 13px ' + JP;
       var bw = Math.max(g.measureText(l1).width, g.measureText(l2).width, g.measureText(l3).width) + 24, bh = 66;
