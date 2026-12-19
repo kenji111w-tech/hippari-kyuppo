@@ -366,3 +366,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 }
 .dg-gate .dg-howto { align-self: center; width: auto; min-height: 40px; padding: 6px 20px; font-size: 14px; }
 @media (max-height: 600px) { .dg-gate .dg-howto { min-height: 36px; padding: 3px 16px; font-size: 13px; } .dg-gate .sel-note { display: none; } }
+
+/* 一筆（ステージを 1発目で クリア）：金の 帯を まんなかより 少し上に */
+.dg-banner.hitofude { top: 30%; }
+.dg-banner.hitofude b { font-size: 44px; letter-spacing: .12em; text-shadow: 0 3px 0 #1E1012, 0 0 18px rgba(255,212,59,.75); }

@@ -3,7 +3,8 @@
   'use strict';
   var INK = '#3A2A1E', BODY = '#F2BE1E', BELLY = '#FFFBF2', CHEEK = '#F7A9B5';
 
-  /* キュッポ：x,y 中心・r 半径・o {sx,sy のびちぢみ, ang のびる向き, blink, face:'happy'|'dizzy'|'pull', rot} */
+  /* キュッポ：x,y 中心・r 半径・o {sx,sy のびちぢみ, ang のびる向き, blink, face:'happy'|'dizzy'|'pull'|'joy'|'worry', rot}
+     joy＝にっこり（^ ^ と あいた口）・worry＝しょんぼり（下がり まゆ・への字・あせ） */
   function kyuppo(g, x, y, r, o) {
     o = o || {};
     var sx = o.sx || 1, sy = o.sy || 1, ang = o.ang || 0;
@@ -25,12 +26,26 @@
       g.moveTo(r * 0.42, r * 0.02); g.lineTo(r * 0.2, r * 0.12); g.lineTo(r * 0.42, r * 0.22); g.stroke();
     } else if (face === 'dizzy') {
       [-1, 1].forEach(function (s) { g.beginPath(); g.moveTo(s * r * 0.3 - r * 0.1, r * 0.02); g.lineTo(s * r * 0.3 + r * 0.1, r * 0.22); g.moveTo(s * r * 0.3 + r * 0.1, r * 0.02); g.lineTo(s * r * 0.3 - r * 0.1, r * 0.22); g.stroke(); });
+    } else if (face === 'joy') { // にっこり：^ ^
+      [-1, 1].forEach(function (s) { g.beginPath(); g.moveTo(s * r * 0.27 - r * 0.13, r * 0.14); g.quadraticCurveTo(s * r * 0.27, -r * 0.04, s * r * 0.27 + r * 0.13, r * 0.14); g.stroke(); });
+    } else if (face === 'worry') { // しょんぼり：小さい目・下がり まゆ
+      g.beginPath(); g.ellipse(-r * 0.27, r * 0.13, r * 0.08, r * 0.1, 0, 0, 7); g.ellipse(r * 0.27, r * 0.13, r * 0.08, r * 0.1, 0, 0, 7); g.fill();
+      g.lineWidth = Math.max(1, r * 0.07);
+      [-1, 1].forEach(function (s) { g.beginPath(); g.moveTo(s * r * 0.14, -r * 0.1); g.lineTo(s * r * 0.4, -r * 0.02); g.stroke(); });
     } else {
       g.beginPath(); g.ellipse(-r * 0.27, r * 0.1, r * 0.11, o.blink ? r * 0.03 : r * 0.14, 0, 0, 7); g.ellipse(r * 0.27, r * 0.1, r * 0.11, o.blink ? r * 0.03 : r * 0.14, 0, 0, 7); g.fill();
       if (!o.blink) { g.fillStyle = '#fff'; g.beginPath(); g.arc(-r * 0.23, r * 0.05, r * 0.045, 0, 7); g.arc(r * 0.31, r * 0.05, r * 0.045, 0, 7); g.fill(); }
     }
     g.lineWidth = Math.max(1, r * 0.07);
-    g.beginPath(); g.moveTo(-r * 0.12, r * 0.36); g.quadraticCurveTo(-r * 0.06, r * 0.44, 0, r * 0.36); g.quadraticCurveTo(r * 0.06, r * 0.44, r * 0.12, r * 0.36); g.stroke();
+    if (face === 'joy') { // あいた口
+      g.fillStyle = '#C0392B'; g.beginPath(); g.moveTo(-r * 0.15, r * 0.33); g.quadraticCurveTo(0, r * 0.62, r * 0.15, r * 0.33); g.closePath(); g.fill(); g.stroke();
+    } else if (face === 'worry') { // への字＋あせ
+      g.beginPath(); g.moveTo(-r * 0.13, r * 0.44); g.quadraticCurveTo(0, r * 0.32, r * 0.13, r * 0.44); g.stroke();
+      g.fillStyle = '#7CC4F0'; g.lineWidth = Math.max(1, r * 0.06);
+      g.beginPath(); g.moveTo(r * 0.72, -r * 0.3); g.quadraticCurveTo(r * 0.9, -r * 0.02, r * 0.72, r * 0.04); g.quadraticCurveTo(r * 0.54, -r * 0.02, r * 0.72, -r * 0.3); g.fill(); g.stroke();
+    } else {
+      g.beginPath(); g.moveTo(-r * 0.12, r * 0.36); g.quadraticCurveTo(-r * 0.06, r * 0.44, 0, r * 0.36); g.quadraticCurveTo(r * 0.06, r * 0.44, r * 0.12, r * 0.36); g.stroke();
+    }
     g.fillStyle = 'rgba(255,255,255,.6)'; g.beginPath(); g.ellipse(-r * 0.5, -r * 0.42, r * 0.17, r * 0.09, -0.7, 0, 7); g.fill();
     g.restore();
   }

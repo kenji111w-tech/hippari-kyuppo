@@ -116,23 +116,74 @@
   var sim = null, mode = 'normal', stageNo = 0, endTimer = 0, lastResult = null;
   var hold = null, aim = null, keyAim = null;
   var cv = $('cv'), cx = cv.getContext('2d'), view = { s: 1, dpr: 1 };
+  /* ---------- 手ざわり：キュッポの 顔（当たり・クリアで にっこり／あな・からぶりで しょんぼり）と 一筆の きらきら ----------
+     画面だけ（物理・点・記録には さわらない）。一筆＝ステージを 1発目で クリア */
+  var feel = { mood: null, until: 0, shotHit: false, trail: [], one: null };
+  function nowMs() { return performance.now(); }
+  function setMood(m, ms) { feel.mood = m; feel.until = ms ? nowMs() + ms : Infinity; }
+  function moodNow() { return feel.mood && nowMs() < feel.until ? feel.mood : null; }
+  function feelReset() { feel.mood = null; feel.until = 0; feel.shotHit = false; feel.trail = []; feel.one = null; }
+  function hitJoy() { feel.shotHit = true; setMood('joy', 900); }
+  function calmNow() { return CALM_MQ ? CALM_MQ.matches : false; }
+  function trackTrail() {
+    if (!sim || !sim.k.moving || feel.one) return;
+    var tr = feel.trail, k = sim.k, l = tr[tr.length - 1];
+    if (!l || Math.abs(l[0] - k.x) + Math.abs(l[1] - k.y) > 3) { tr.push([k.x, k.y]); if (tr.length > 3000) tr.shift(); }
+  }
+  function oneShotClear() {
+    var tr = feel.trail.slice(); tr.push([sim.k.x, sim.k.y]);
+    feel.one = { t0: nowMs(), pts: tr };
+    SND.hitofude();
+    banner('ひとふで', '一筆！', 'gold hitofude', 1700);
+  }
+  function drawTrail(g) {
+    var one = feel.one; if (!one || one.pts.length < 2) return;
+    var pts = one.pts, calm = calmNow(), age = (nowMs() - one.t0) / 1000;
+    var L = [0], i;
+    for (i = 1; i < pts.length; i++) L.push(L[i - 1] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
+    var tot = L[L.length - 1], upto = calm ? tot : tot * Math.min(1, age / 0.7);
+    g.save(); g.lineCap = 'round'; g.lineJoin = 'round';
+    [[12, 'rgba(255,212,59,.28)'], [5, '#FFD43B'], [1.6, '#fff']].forEach(function (st) {
+      g.strokeStyle = st[1]; g.lineWidth = st[0]; g.beginPath(); g.moveTo(pts[0][0], pts[0][1]);
+      for (var j = 1; j < pts.length && L[j - 1] <= upto; j++) {
+        if (L[j] > upto) { var u = (upto - L[j - 1]) / (L[j] - L[j - 1]); g.lineTo(pts[j - 1][0] + (pts[j][0] - pts[j - 1][0]) * u, pts[j - 1][1] + (pts[j][1] - pts[j - 1][1]) * u); break; }
+        g.lineTo(pts[j][0], pts[j][1]);
+      }
+      g.stroke();
+    });
+    // きらきら：道のりに そって 34 ごと
+    g.fillStyle = '#FFF6C8'; g.strokeStyle = '#E0A800'; g.lineWidth = 1;
+    for (var d = 17, n = 0; d < upto; d += 34, n++) {
+      var j2 = 1; while (j2 < L.length - 1 && L[j2] < d) j2++;
+      var u2 = (d - L[j2 - 1]) / Math.max(0.001, L[j2] - L[j2 - 1]);
+      var x = pts[j2 - 1][0] + (pts[j2][0] - pts[j2 - 1][0]) * u2, y = pts[j2 - 1][1] + (pts[j2][1] - pts[j2 - 1][1]) * u2;
+      var sz = calm ? 5 : 3.5 + 3 * (0.5 + 0.5 * Math.sin(age * 7 + n * 1.7));
+      g.beginPath(); g.moveTo(x, y - sz); g.quadraticCurveTo(x, y, x + sz, y); g.quadraticCurveTo(x, y, x, y + sz); g.quadraticCurveTo(x, y, x - sz, y); g.quadraticCurveTo(x, y, x, y - sz); g.fill(); g.stroke();
+    }
+    g.restore();
+  }
+
   var events = {
-    shoot: function (p) { SND.shoot(p); },
+    shoot: function (p) { SND.shoot(p); feel.shotHit = false; if (!feel.one) feel.trail = []; },
     wall: function (imp) { SND.wall(imp); },
     pad: function () { SND.pad(); },
-    star: function (n) { SND.star(n); if (n === 3) kyuSay('3コンボ！ びよーん', { pos: 'top', ms: 1300 }); },
-    target: function () { SND.target(); },
-    brk: function () { SND.brk(); },
-    fall: function () { SND.fall(); showWarn('おちた！ スタート台へ', 1100); },
-    sw: function () { SND.sw(); showWarn('とびらが ひらいた', 1100, 'info'); },
-    flag: function () { SND.flag(); },
+    star: function (n) { SND.star(n); hitJoy(); if (n === 3) kyuSay('3コンボ！ びよーん', { pos: 'top', ms: 1300 }); },
+    target: function () { SND.target(); hitJoy(); },
+    brk: function () { SND.brk(); hitJoy(); },
+    fall: function () { SND.fall(); setMood('worry', 1600); showWarn('おちた！ スタート台へ', 1100); },
+    sw: function () { SND.sw(); hitJoy(); showWarn('とびらが ひらいた', 1100, 'info'); },
+    flag: function () { SND.flag(); hitJoy(); },
+    stop: function () { if (!feel.shotHit && !sim.over && !moodNow()) setMood('worry', 1100); },
     undo: function () { SND.undo(); showWarn('1回で ' + sim.goal.combo + 'つ以上 とってね', 1300, 'info'); },
-    room: function (n) { SND.room(); showWarn('へや ' + n + ' クリア！', 900, 'good'); },
-    newRoom: function () { hudKey = ''; },
+    room: function (n) { SND.room(); hitJoy(); showWarn('へや ' + n + ' クリア！', 900, 'good'); },
+    newRoom: function () { hudKey = ''; feel.trail = []; },
     over: function (why) {
-      if (why === 'clear') { SND.best(); showWarn('クリア！', 0, 'good'); kyuSay('クリア！ ひっぱり上手〜', { pos: 'top', ms: 1500 }); }
+      var one = why === 'clear' && mode === 'stage' && sim.shots === 1;
+      setMood(why === 'clear' ? 'joy' : 'worry', 0);
+      if (why === 'clear') { SND.best(); showWarn('クリア！', 0, 'good'); kyuSay(one ? '一筆で クリア！ すごい〜' : 'クリア！ ひっぱり上手〜', { pos: 'top', ms: 1500 }); }
       else SND.over();
-      endTimer = setTimeout(function () { finish(why); }, why === 'clear' ? 1100 : 900);
+      if (one) oneShotClear();
+      endTimer = setTimeout(function () { finish(why); }, why === 'clear' ? (one ? 1900 : 1100) : 900);
     }
   };
 
@@ -149,7 +200,7 @@
     } else seed = ((Date.now() ^ Math.floor(Math.random() * 4294967296)) >>> 0) || 7;
     if (window.__hipSeed) seed = window.__hipSeed >>> 0;
     sim = new S.Sim({ seed: seed, events: events, stage: mode === 'stage' ? STG.room(stageNo - 1) : null });
-    hold = null; aim = null; keyAim = null;
+    hold = null; aim = null; keyAim = null; feelReset();
     dgHud(false);
     $('mode-tag').textContent = mode === 'daily' ? '今日の1回 ' + jstDate().slice(5).replace('-', '/') : mode === 'stage' ? '' : 'エンドレス';
     $('warn').className = 'warn';
@@ -337,6 +388,7 @@
       while (acc >= STEP && n < 14) { for (var j = 0; j < per; j++) sim.step(STEP); acc -= STEP; n++; }
       if (n >= 14) acc = 0;
       if (!sim.k.moving) fast = false;
+      trackTrail();
       drawPlay();
       updateHud();
     } else if (cur === 'title') drawHero(ts / 1000);
@@ -345,7 +397,7 @@
     var k = view.s * view.dpr;
     cx.setTransform(k, 0, 0, k, 0, 0);
     sim.calm = CALM_MQ ? CALM_MQ.matches : false;
-    sim.render(cx, { aim: aim && sim.canShoot() && !tip ? aim : null, tip: tip, fast: fast });
+    sim.render(cx, { aim: aim && sim.canShoot() && !tip ? aim : null, tip: tip, fast: fast, mood: moodNow(), under: feel.one ? drawTrail : null });
   }
   function snapshot() {
     aim = null; drawPlay();
@@ -877,17 +929,18 @@
   $('btn-dg-pick').onclick = confirmCard;
   $('btn-dg-reroll').onclick = rerollCards;
   var dgEvents = {
-    shoot: function (p) { SND.shoot(p); },
+    shoot: function (p) { SND.shoot(p); feel.shotHit = false; },
     wall: function (imp) { SND.wall(imp); },
     pad: function () { SND.pad(); },
     brk: function () { SND.brk(); },
-    hit: function (d) { SND.dHit(d, sim.pwCap); },
-    kill: function () { SND.dKill(); },
-    crit: function () { SND.dCrit(); },
-    dud: function () { SND.dDud(); },
+    hit: function (d) { SND.dHit(d, sim.pwCap); hitJoy(); },
+    kill: function () { SND.dKill(); hitJoy(); },
+    crit: function () { SND.dCrit(); hitJoy(); },
+    dud: function () { SND.dDud(); setMood('worry', 900); },
+    stop: function () { if (!feel.shotHit && !sim.over && !moodNow()) setMood('worry', 1100); },
     acorn: function () { SND.sw(); },
-    fall: function () { SND.fall(); showWarn('おちた！ ハート −1', 1100); },
-    hurt: function (h, why) { SND.dHurt(why === 'big'); try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {} },
+    fall: function () { SND.fall(); setMood('worry', 1600); showWarn('おちた！ ハート −1', 1100); },
+    hurt: function (h, why) { SND.dHurt(why === 'big'); setMood('worry', 1300); try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {} },
     clang: function () { SND.dClang(); },
     boom: function () { SND.dBoom(); },
     spawn: function () { SND.dSpawn(); },
@@ -898,13 +951,13 @@
       if (r.warn && !r.hits) SND.dWarn();
     },
     sw: function () { SND.sw(); showWarn('とびらが ひらいた', 1000, 'info'); },
-    chest: function () { SND.dChest(); showWarn('たからばこ！ どんぐり +' + D.CHEST_ACORNS, 1300, 'good'); },
+    chest: function () { SND.dChest(); hitJoy(); showWarn('たからばこ！ どんぐり +' + D.CHEST_ACORNS, 1300, 'good'); },
     weak: function () { SND.star(4); },
     angry: function (e) { SND.undo(); showWarn(e.name + 'が おこった！ カウントが へる', 1500); },
     bigAttack: function () { SND.dRocks(); try { if (navigator.vibrate) navigator.vibrate([40, 30, 80]); } catch (e) {} },
     land: function () { SND.dSlam(true); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {} },
-    bossDown: function (e) { SND.best(); banner('たおした！', e.name, 'win', 1800); kyuSay('やったー！ ' + e.name + 'を たおした', { pos: 'top', ms: 1600 }); },
-    allDown: function (f) { SND.room(); showWarn('ぜんぶ たおした！', 1000, 'good'); var sd = sim.seed; if (f < D.FLOORS) setTimeout(function () { D.genFloor(sd, f + 1); }, 60); },   // つぎの へやを 先に 作っておく
+    bossDown: function (e) { SND.best(); setMood('joy', 2500); banner('たおした！', e.name, 'win', 1800); kyuSay('やったー！ ' + e.name + 'を たおした', { pos: 'top', ms: 1600 }); },
+    allDown: function (f) { SND.room(); setMood('joy', 2000); showWarn('ぜんぶ たおした！', 1000, 'good'); var sd = sim.seed; if (f < D.FLOORS) setTimeout(function () { D.genFloor(sd, f + 1); }, 60); },   // つぎの へやを 先に 作っておく
     floorClear: function (f) {
       SND.dFloor();
       var s = sim;
@@ -920,10 +973,11 @@
       if (any) renderCards(); else $('btn-dg-next').focus();
     },
     newFloor: function (f) {
-      hudKey = ''; saveRun();
+      hudKey = ''; saveRun(); feel.mood = null;
       enterFloor(false);
     },
     over: function (why) {
+      setMood(why === 'win' ? 'joy' : 'worry', 0);
       if (why === 'dead') SND.dOver(); else if (why === 'win') SND.best(); else SND.over();
       endTimer = setTimeout(function () { finishDungeon(why); }, why === 'win' ? 300 : 1000);
     }
@@ -946,7 +1000,7 @@
     if (dgDaily && !save) store.set('dg.daily', { date: dgDate, started: true, done: false, floor: 1, score: 0 });   // はじめた 時点で 今日の分
     var o = save ? Object.assign({}, save) : { seed: seed, floor: 1 };
     o.events = dgEvents;
-    sim = new D.DSim(o);
+    sim = new D.DSim(o); feelReset();
     runT0 = performance.now(); runMs = save && save.ms ? save.ms : 0;
     hold = null; aim = null; keyAim = null; fast = false; tip = null;
     dgHud(true);
@@ -1087,6 +1141,7 @@
     stars: starsMap, totalStars: totalStars, unlocked: unlocked, result: function () { return lastResult; },
     jstDate: jstDate, dailySeed: dailySeed, best: best, makeCard: function () { return makeCard(); }, rankOf: rankOf,
     aim: function () { return aim; }, view: function () { return view.s; },
+    feel: function () { return { mood: moodNow(), trail: feel.trail.length, one: feel.one ? feel.one.pts.length : 0 }; },
     startDungeon: startDungeon, finishDungeon: finishDungeon, dgMeta: dgMeta, dgRun: dgRun, dgDailySeed: dgDailySeed, dgDailyRec: dgDailyRec, dgDailyRun: dgDailyRun, daily: function () { return dgDaily; }, makeDgCard: function () { return makeDgCard(); }, nextFloor: dgNext, cards: function () { return cardList.slice(); }, pickCard: pickCard, listOpen: function () { return listOpen; }, fast: function () { return fast; }, tip: function () { return tip; }
   };
 

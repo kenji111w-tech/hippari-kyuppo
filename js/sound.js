@@ -64,6 +64,7 @@
     over: function () { tone(440, 220, 0.5, 'triangle', 0.22); noise(0.3, 0.1, 700); },
     best: function () { [784, 988, 1175, 1568].forEach(function (f, i) { tone(f, null, 0.18, 'triangle', 0.16, i * 0.09); }); },
     clang: function () { tone(1400, 1250, 0.09, 'square', 0.07); tone(2100, 1900, 0.12, 'triangle', 0.08, 0.02); },
+    hitofude: function () { [1047, 1319, 1568, 2093, 2637].forEach(function (f, i) { tone(f, f * 1.01, 0.16, 'triangle', 0.12, 0.25 + i * 0.07); }); noise(0.4, 0.05, 6000, 0.3, 'highpass'); },
     tap: function () { tone(880, 990, 0.05, 'sine', 0.08); },
     /* ---------- ダンジョン（v3・まとまり 6）：みな その場で 作る・ミュートで 鳴らない ---------- */
     // 体当たり：ダメージが 大きいほど 高く 太く。上限（cap）は 金っぽい ひびき

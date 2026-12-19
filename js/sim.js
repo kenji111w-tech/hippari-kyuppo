@@ -492,6 +492,7 @@
     g.fillStyle = WOOD; g.fillRect(0, 0, W, M); g.fillRect(0, H - M, W, M); g.fillRect(0, 0, M, H); g.fillRect(W - M, 0, M, H);
     g.strokeStyle = INK; g.lineWidth = 2.5; g.strokeRect(M, M, W - 2 * M, H - 2 * M); g.strokeRect(1.25, 1.25, W - 2.5, H - 2.5);
     if (o.mid) o.mid(g);       // ダンジョン：テキ・はんい・どんぐり（キュッポの 下）
+    if (o.under) o.under(g);   // 画面がわ：一筆の きらきらの 通り道（キュッポの 下）
     // ねらい（ゴム・ガイド）
     var aim = o.aim;
     if (aim && !k.moving && !k.fall) {
@@ -523,7 +524,9 @@
       A.kyuppo(g, k.x, k.y, KR * fs, { rot: k.fall * 14, face: 'dizzy' });
     } else {
       var sq = k.squash;
-      A.kyuppo(g, k.x, k.y, KR, { sx: 1 - sq * 0.25, sy: 1 + sq * 0.15, ang: k.sqa, rot: k.moving ? Math.sin(k.spin) * 0.5 : 0, face: k.moving && Math.hypot(k.vx, k.vy) > 500 ? 'pull' : 'happy', blink: !k.moving && (t % 3.2) < 0.12 });
+      // o.mood：画面がわの 気分（'joy' 当たり・クリア／'worry' あな・からぶり）。物理には かかわらない
+      var mood = o.mood === 'joy' || o.mood === 'worry' ? o.mood : null;
+      A.kyuppo(g, k.x, k.y, KR, { sx: 1 - sq * 0.25, sy: 1 + sq * 0.15, ang: k.sqa, rot: k.moving ? Math.sin(k.spin) * 0.5 : 0, face: mood || (k.moving && Math.hypot(k.vx, k.vy) > 500 ? 'pull' : 'happy'), blink: !mood && !k.moving && (t % 3.2) < 0.12 });
     }
     // きらきら・点
     this.fx.forEach(function (f) { g.globalAlpha = 1 - f.t / 0.5; g.fillStyle = f.c; g.beginPath(); g.arc(f.x, f.y, 3.5, 0, 7); g.fill(); });
