@@ -166,6 +166,11 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .sel-grid button.next i { color: #fff; }
 .sel-grid button.lock { opacity: .4; background: #EEF5F7; box-shadow: none; }
 .sel-grid button[data-cut] { border-width: 3px; border-color: #E0471F; }
+.sel-grid button[data-new] { position: relative; }
+.sel-grid button[data-new]::after { content: '新'; position: absolute; top: -6px; right: -6px; min-width: 20px; height: 20px; border-radius: 10px; background: #E0471F; color: #fff; font-size: 12px; line-height: 20px; font-weight: 800; text-align: center; }
+.sel-news { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; padding: 8px 10px; border: 2px solid var(--o-ink); border-radius: 12px; background: #FFF7D6; }
+.sel-news[hidden] { display: none; }
+.sel-news p { margin: 0; flex: 1; font-size: 13px; font-weight: 700; line-height: 1.45; text-align: left; }
 .sel-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 5px; }
 .sel-tabs button {
   border-radius: 10px; border: 2px solid var(--o-ink); background: #fff; padding: 4px 0 3px; color: var(--o-ink);

@@ -1,0 +1,1 @@
+{"n":91,"goal":{"stars":1},"limit":4,"kinds":["holes"],"hits":51,"fallRate":0.7309722222222222,"win":26,"angW":1,"robust":0.875,"winNb":3,"winT":1.41,"winLen":960,"straight":0,"straightWin":0,"short2Win":0,"minNb":3,"allNb":3,"use":{},"bareSame":1,"sol":{"ok":true,"nb":3,"t":1.41,"len":959,"u":{"pad":0,"brk":0,"sw":0,"fan":0,"mover":0,"len":958.8139103202379}}}

@@ -1,0 +1,1 @@
+{"n":29,"goal":{"targets":1,"flag":1},"limit":6,"kinds":["breaks","holes","gates","fans"],"hits":3,"fallRate":0.33131944444444444,"win":1,"angW":0.5,"robust":0,"winNb":4,"winT":3.35,"winLen":1576,"straight":0,"straightWin":0,"short2Win":0,"minNb":3,"allNb":4,"use":{"breaks":0.67,"gates":0.67,"fans":1},"bareSame":0}

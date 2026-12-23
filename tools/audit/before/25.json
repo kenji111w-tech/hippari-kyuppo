@@ -1,0 +1,1 @@
+{"n":25,"goal":{"targets":1,"flag":1},"limit":3,"kinds":["holes","gates","movers"],"hits":52,"fallRate":0.31194444444444447,"win":3,"angW":0.5,"robust":0.21666666666666667,"winNb":1,"winT":1.14,"winLen":1053,"straight":3,"straightWin":2,"short2Win":2,"minNb":1,"allNb":7,"use":{"gates":0.35,"movers":0.44},"bareSame":0.67}

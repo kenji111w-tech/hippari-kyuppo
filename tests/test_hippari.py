@@ -10,7 +10,7 @@ from playwright.sync_api import sync_playwright
 REPO = pathlib.Path(__file__).resolve().parent.parent
 SHOTS = REPO / 'shots'
 SHOTS.mkdir(exist_ok=True)
-STAGE31_65_HASH = 918469997   # 31〜65（36・52・65 を のぞく）の データ（v2.1 から かえない）
+STAGE31_65_HASH = 1250851001   # 31〜65（36・52・65 と、Fable の 見直しで 作り直した 32・38・55・58・62 を のぞく）の データ（v2.1 から かえない）
 
 fails = []
 def ok(cond, msg, info=''):
@@ -502,8 +502,8 @@ with sync_playwright() as p:
       return out;})()''')
     ok(all(v[0] >= 8 and v[1] >= 55 for v in r.values()), 'ステージ 36・52・66〜%d：まど 8マス以上・まどの中の ためし 55%% 以上（せっけいでは 60%% 以上）' % NST, r)
     print('    まど（マス・まどの中 %）:', ' '.join('%s:%d/%d' % (k, v[0], v[1]) for k, v in r.items()))
-    r = pg.evaluate('HippariSim.hashStr(JSON.stringify(HippariStages.list.slice(30,65).filter((_,i)=>[36,52,65].indexOf(31+i)<0)))')
-    ok(r == STAGE31_65_HASH, 'ステージ 31〜65（36・52・65 の ほか）は 前と 同じ', r)
+    r = pg.evaluate('HippariSim.hashStr(JSON.stringify(HippariStages.list.slice(30,65).filter((_,i)=>[32,36,38,52,55,58,62,65].indexOf(31+i)<0)))')
+    ok(r == STAGE31_65_HASH, 'ステージ 31〜65（36・52・65 と 作り直した 32・38・55・58・62 の ほか）は 前と 同じ', r)
     r = pg.evaluate('''(()=>{const T=HippariStages; let g=0; for(let i=30;i<T.COUNT;i++){ const d=T.list[i].goal; if(d.combo) g|=1; if(d.targets) g|=2; if(d.flag) g|=4; if(d.stars) g|=8; } 
       const k={pads:0,breaks:0,holes:0,gates:0,movers:0,fans:0}; for(let i=30;i<T.COUNT;i++) for(const x in k) if((T.list[i][x]||[]).length) k[x]++; return [g,k];})()''')
     ok(r[0] == 15 and all(v >= 5 for v in r[1].values()), '31〜：お題（★・まと・旗・コンボ）と 6つの しかけを まぜて使う', r)

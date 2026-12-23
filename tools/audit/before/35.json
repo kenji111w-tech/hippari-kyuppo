@@ -1,0 +1,1 @@
+{"n":35,"goal":{"flag":1},"limit":3,"kinds":["gates"],"hits":811,"fallRate":0,"win":131,"angW":6,"robust":0.9666666666666667,"winNb":4,"winT":1.6,"winLen":1026,"straight":0,"straightWin":0,"short2Win":33,"minNb":2,"allNb":6,"use":{"gates":1},"bareSame":1,"sol":{"ok":true,"nb":4,"t":1.5,"len":1025,"u":{"pad":0,"brk":0,"sw":1,"fan":0,"mover":0,"len":1025.1610146778798}}}

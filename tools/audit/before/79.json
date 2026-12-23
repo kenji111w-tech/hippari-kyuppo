@@ -1,0 +1,1 @@
+{"n":79,"goal":{"combo":3},"limit":6,"kinds":["pads","movers"],"hits":254,"fallRate":0,"win":19,"angW":3,"robust":0.65,"winNb":8,"winT":3.02,"winLen":2191,"straight":0,"straightWin":0,"short2Win":0,"minNb":7,"allNb":15,"use":{"pads":0.91,"movers":1},"bareSame":0,"sol":{"ok":true,"nb":8,"t":2.84,"len":2197,"u":{"pad":0,"brk":0,"sw":0,"fan":0,"mover":1,"len":2197.4213737660325}}}

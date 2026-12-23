@@ -1,0 +1,1 @@
+{"n":17,"goal":{"targets":1},"limit":3,"kinds":["holes","gates"],"hits":124,"fallRate":0.45180555555555557,"win":8,"angW":2,"robust":0.25833333333333336,"winNb":4,"winT":1.63,"winLen":1197,"straight":2,"straightWin":1,"short2Win":2,"minNb":1,"allNb":6,"use":{"gates":0.71},"bareSame":1}

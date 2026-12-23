@@ -1,0 +1,1 @@
+{"n":71,"goal":{"stars":1},"limit":2,"kinds":["movers"],"hits":74,"fallRate":0,"win":14,"angW":2.5,"robust":0.8666666666666667,"winNb":12,"winT":3.38,"winLen":1803,"straight":0,"straightWin":0,"short2Win":0,"minNb":8,"allNb":12,"use":{"movers":0.53},"bareSame":0.5,"sol":{"ok":true,"nb":12,"t":3.35,"len":1802,"u":{"pad":0,"brk":0,"sw":0,"fan":0,"mover":0,"len":1802.206237167984}}}

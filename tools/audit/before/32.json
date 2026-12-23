@@ -1,0 +1,1 @@
+{"n":32,"goal":{"targets":1},"limit":3,"kinds":["breaks"],"hits":633,"fallRate":0,"win":48,"angW":3,"robust":0.6166666666666667,"winNb":3,"winT":1.65,"winLen":681,"straight":128,"straightWin":31,"short2Win":38,"minNb":0,"allNb":3,"use":{"breaks":1},"bareSame":0.85,"sol":{"ok":true,"nb":3,"t":1.32,"len":862,"u":{"pad":0,"brk":1,"sw":0,"fan":0,"mover":0,"len":861.5062280438844}}}

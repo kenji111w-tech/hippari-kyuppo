@@ -54,6 +54,7 @@ function valid(x, y, def, gates, placed, kind, sep) {
   if (kind === 'flag') { if (y < 64) return false; for (i = 0; i < rs.length; i++) if (rectDist(x, y - 28, rs[i]) < 16) return false; }
   return true;
 }
+function minLenOf(F) { var m = F.minNb || 4; return F.minLen || (m <= 3 ? 900 : m === 4 ? 1100 : 1300); }
 var WHY = {};
 function fail(k) { WHY[k] = (WHY[k] || 0) + 1; return null; }
 function attempt(F, rand) {
@@ -93,6 +94,7 @@ function attempt(F, rand) {
     if (near) lo = prev + 0.07; else if (nl < tr.legT.length) lo = Math.max(lo, tr.legT[nl] + 0.03); else return fail('legs');
     var hi = Math.min(tr.tEnd - 0.08, tCap) - (rem - 1) * (F.tgGap ? 0.08 : 0.16);
     if (near) hi = Math.min(hi, prev + near);
+    if (kind === 'target' && F.tgAfterNeed && !near) { lo = Math.max(prev + 0.07, tNeed + 0.04); hi = Math.min(hi, tNeed + F.tgAfterNeed); }
     if (kind === 'sw') { hi = Math.min(hi, tGate - 0.08); if (F.swMinLeg) lo = Math.max(lo, tr.legT[Math.min(tr.legT.length - 1, F.swMinLeg)] + 0.03); }
     if (k >= K - zoneN) lo = Math.max(lo, tZone + 0.02);
     if (k === K - 1) lo = Math.max(lo, tMin + 0.03, tNeed + 0.05, tGate != null ? tGate + 0.05 : 0);
@@ -140,19 +142,20 @@ function attempt(F, rand) {
   var b = L.base(fin), res = L.shot(b, ang, pow);
   if (!res.ok) return fail('noclear');
   if (res.nb < minNb) return fail('nbDone');
+  if (res.len < minLenOf(F)) return fail('short');
   for (q = 0; q < need.length; q++) {
     var nk = need[q], u = res.u;
     if ((nk === 'pad' && !u.pad) || (nk === 'brk' && !u.brk) || (nk === 'mover' && !u.mover) || (nk === 'fan' && u.fan < 0.1)) return fail('use-' + nk);
   }
   if (gated) { var ns = clone(fin); delete ns.sw; if (L.shot(L.base(ns), ang, pow).ok) return fail('gateFree'); }
   // しかけを ぬくと そろわない
-  if (need.length) { var bare = clone(fin); delete bare.pads; delete bare.movers; delete bare.fans; delete bare.breaks; if (L.shot(L.base(bare), ang, pow).ok) return fail('bare'); }
+  if (need.some(function (x) { return x !== 'brk'; })) { var bare = clone(fin); delete bare.pads; delete bare.movers; delete bare.fans; if (L.shot(L.base(bare), ang, pow).ok) return fail('bare'); }
   return { def: fin, i: i, j: j, res: res };
 }
 /* はね返り maxNb 回 までで そろう マスの 数（まっすぐ の 点検。maxNb を こえたら やめるので 速い） */
-function shortCount(def, maxNb, step) {
+function shortCount(def, maxNb, step, pstep) {
   var b = L.base(def), n = 0, cells = [];
-  for (var i = 0; i < NA; i += (step || 1)) for (var j = 1; j <= NP; j++) {
+  for (var i = 0; i < NA; i += (step || 1)) for (var j = NP; j >= 1; j -= (pstep || 1)) {
     var c = b.clone(); c.probe = true; var pn = 0, fell = false;
     c.ev = { pad: function () { pn++; }, fall: function () { fell = true; } };
     c.shoot(L.angOf(i), L.powOf(j));
@@ -193,8 +196,8 @@ function greedyNeed(def0, n, N) {
 }
 function design(n, seedOff, want) {
   var F = FR[n]; if (!F) throw new Error('frame ' + n);
-  var rand = S.rng(n * 7919 + (seedOff || 0) * 104729 + 5), cands = [], tries = 0, t0 = Date.now(), NC = want || F.cands || 10, maxTries = F.tries || 60000, tgt = winTarget(n, F.cut);
-  while (cands.length < NC && tries < maxTries && Date.now() - t0 < (F.maxSec || 150) * 1000) {
+  var rand = S.rng(n * 7919 + (seedOff || 0) * 104729 + 5), cands = [], tries = 0, t0 = Date.now(), NC = want || F.cands || 8, maxTries = F.tries || 60000, tgt = winTarget(n, F.cut);
+  while (cands.length < NC && tries < maxTries && Date.now() - t0 < (F.maxSec || 110) * 1000) {
     tries++;
     var a = attempt(F, rand); if (!a) continue;
     var b = L.base(a.def), cells = comp(b, a.i, a.j, 500);
@@ -202,7 +205,7 @@ function design(n, seedOff, want) {
     if (cells.length < Math.max(8, F.minWin || 8)) { fail('win<' + Math.max(8, F.minWin || 8)); continue; }
     var rb = L.robust(a.def, cells, 60); if (rb < 0.62) { fail('robust'); continue; }
     // まっすぐ（はね返り 0〜1回）で そろう 1発が ない
-    var s1 = shortCount(a.def, 1, 3); if (s1.n > 0) { fail('straight'); continue; }
+    var s1 = shortCount(a.def, 1, 1, 6); if (s1.n > 0) { fail('straight'); continue; }
     a.cells = cells; a.win = cells.length; a.rb = rb; a.nb = L.med(cells.map(function (c) { return c.nb; }));
     // 点：まどが めあてに 近い・はね返りが 多い・まどの中が たしか
     a.score = -Math.abs(Math.log(a.win / tgt)) * 1.0 + Math.min(a.nb, 9) * 0.22 + rb * 0.8;
@@ -210,15 +213,20 @@ function design(n, seedOff, want) {
     if (process.env.V) console.log('  cand win ' + a.win + ' rb ' + Math.round(rb * 100) + ' nb ' + a.nb + ' score ' + a.score.toFixed(2) + ' tries ' + tries);
   }
   cands.sort(function (x, y) { return y.score - x.score; });
-  for (var ci = 0; ci < Math.min(cands.length, 4); ci++) {
+  for (var ci = 0; ci < Math.min(cands.length, 5); ci++) {
     var c = cands[ci], def = c.def;
-    var s1f = shortCount(def, 1, 1); if (s1f.n > 0) continue;
+    var s1f = shortCount(def, 1, 1); if (s1f.n > 0) { fail('F-straight' + s1f.n); continue; }
     var g = L.grid(def), cs = L.comps(g.cells), best = null, rbB = 0;
-    for (var x = 0; x < cs.length && cs[x].length >= 8 && x < 5; x++) { var r = L.robust(def, cs[x], 300, 78); if (r >= 0.62) { best = cs[x]; rbB = r; break; } }
-    if (!best) continue;
-    if (L.med(best.map(function (q) { return q.nb; })) < (F.minNb || 4)) continue;   // いちばん大きい まどが 短い 道なら 見送り
+    var mN = F.minNb || 4, mL = minLenOf(F) * 0.9, alt = false;
+    for (var x = 0; x < cs.length && cs[x].length >= 8 && x < 6; x++) {
+      var nbx = L.med(cs[x].map(function (q) { return q.nb; })), lnx = L.med(cs[x].map(function (q) { return q.len; }));
+      if (nbx >= mN && lnx >= mL) { var r = L.robust(def, cs[x], 300, 78); if (r >= +(process.env.RB || 0.66)) { best = cs[x]; rbB = r; break; } }
+      if (nbx < (F.altNb || 3) || lnx < (F.altLen || 700)) { alt = true; break; }   // もっと 大きい まどが 短い 道 → 見送り
+    }
+    if (alt) { fail('F-alt'); continue; }
+    if (!best) { fail('F-robust'); continue; }
     var s2 = L.comps(g.cells.filter(function (q) { return q.nb <= 2; }));
-    if (s2.length && s2[0].length >= 8 && (F.minNb || 4) > 2) continue;
+    if (s2.length && s2[0].length >= 8 && (F.minNb || 4) > 3) { fail('F-short2'); continue; }
     var cen = L.center(best), sol = [L.angOf(cen.i), L.powOf(cen.j)];
     var want2 = F.want != null ? F.want : rateTarget(n, F.cut), N = 6, raw = greedyNeed(def, n, N), need = raw.slice().sort(function (p, q) { return p - q; }), M = need.length;
     var rL = function (l) { return need.filter(function (v) { return v <= l; }).length / M; }, Lm = 2;

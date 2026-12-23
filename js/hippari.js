@@ -19,7 +19,33 @@
   function starsMap() { var m = store.get('stars', {}); return m && typeof m === 'object' ? m : {}; }
   function starsOf(n) { return +starsMap()[n] || 0; }
   function totalStars() { var m = starsMap(), t = 0; for (var k in m) t += +m[k] || 0; return t; }
-  function unlocked(n) { return n === 1 || starsOf(n - 1) > 0 || starsOf(n) > 0; }
+  /* いちど ひらいた ステージは とじない：hippari.reach＝作り直しの 前に クリアして いた いちばん 先の 番号 */
+  function reach() { return +store.get('reach', 0) || 0; }
+  function unlocked(n) { return n === 1 || starsOf(n - 1) > 0 || starsOf(n) > 0 || n <= reach() + 1; }
+  /* 作り直した ステージ（STG.REDO＝{v, list}）：その ステージの ★だけ とり直しに する（1回だけ）。
+     前の ★は hippari.stars.old<v> に しまう（消さない）。ほかの ステージ・ダンジョン・設定は さわらない。
+     hippari.stagesNews＝まだ 見せて いない おしらせ（番号の ならび）・hippari.redo＝作り直しの あと まだ クリアして いない 番号 */
+  (function migrateStages() {
+    var R = STG.REDO; if (!R || !R.v || !R.list) return;
+    try {
+      if ((+store.get('stagesRev', 0) || 0) >= R.v) return;
+      var raw = localStorage.getItem('hippari.stars'), m = starsMap(), old = {}, hit = [], top = 0, k;
+      for (k in m) if (+m[k] > 0 && +k > top) top = +k;
+      R.list.forEach(function (n) { if (+m[n] > 0) { old[n] = +m[n]; hit.push(n); delete m[n]; } });
+      if (hit.length) {
+        store.set('stars.old' + R.v, { at: jstDateSafe(), stars: old });
+        if (localStorage.getItem('hippari.stars.old' + R.v) == null) return;   // しまえなかったら なにも しない（つぎの 起動で もう一度）
+        if (top > reach()) store.set('reach', top);
+        store.set('stars', m);
+        store.set('redo', hit);
+        store.set('stagesNews', hit);
+      }
+      store.set('stagesRev', R.v);
+    } catch (e) {}
+  })();
+  function jstDateSafe() { try { return new Date(Date.now() + 9 * 3600e3).toISOString().slice(0, 10); } catch (e) { return ''; } }
+  function redoList() { var a = store.get('redo', []); return Array.isArray(a) ? a : []; }
+  function stagesNews() { var a = store.get('stagesNews', null); return Array.isArray(a) && a.length ? a : null; }
   function nextStage() { for (var n = 1; n <= STG.COUNT; n++) if (!starsOf(n)) return n; return STG.COUNT; }
 
   function jstDate(now) { return new Date((now == null ? Date.now() : now) + 9 * 3600e3).toISOString().slice(0, 10); }
@@ -111,6 +137,9 @@
   function pageOf(n) { return Math.floor((n - 1) / PAGE); }
   function renderSelect() {
     var nx = nextStage(), m = starsMap(), np = pages();
+    var redo = redoList(), news = stagesNews();
+    $('sel-news').hidden = !news;
+    if (news) $('sel-news-text').textContent = 'ステージ ' + news.length + 'こ が 新しく なったよ（' + news.slice(0, 6).join('・') + (news.length > 6 ? ' ほか' : '') + '）。「新」の ステージは もう一度 クリアで ★が つくよ。ほかの ★は そのまま。';
     if (selPage < 0 || selPage >= np) selPage = pageOf(nx);
     var tabs = '';
     for (var p = 0; p < np; p++) {
@@ -124,11 +153,12 @@
     for (var n = a0; n <= b0; n++) {
       var st = starsOf(n), lk2 = !unlocked(n), cls = lk2 ? 'lock' : st ? 'clear' : n === nx ? 'next' : '';
       var star = st ? '★★★'.slice(0, st) + '<span class="no">' + '★★★'.slice(st) + '</span>' : '';
-      html += '<button class="' + cls + '" data-n="' + n + '"' + (n % 10 === 0 && n > 30 ? ' data-cut="1"' : '') + (lk2 ? ' aria-disabled="true"' : '') + ' aria-label="ステージ' + n + (st ? ' ★' + st : lk2 ? ' まだ' : '') + '">' + n + '<i>' + star + '</i></button>';
+      html += '<button class="' + cls + '" data-n="' + n + '"' + (n % 10 === 0 && n > 30 ? ' data-cut="1"' : '') + (!st && redo.indexOf(n) >= 0 ? ' data-new="1"' : '') + (lk2 ? ' aria-disabled="true"' : '') + ' aria-label="ステージ' + n + (st ? ' ★' + st : lk2 ? ' まだ' : '') + '">' + n + '<i>' + star + '</i></button>';
     }
     $('sel-grid').innerHTML = html;
     $('sel-stars').textContent = '★ ' + totalStars();
   }
+  $('sel-news-ok').onclick = function () { store.del('stagesNews'); SND.tap(); renderSelect(); };
   $('sel-tabs').addEventListener('click', function (e) {
     var b = e.target.closest('button'); if (!b) return;
     selPage = +b.getAttribute('data-p'); SND.tap(); renderSelect();

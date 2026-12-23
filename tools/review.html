@@ -22,7 +22,7 @@ function draw() {
       info = '  ' + nb + 'バウンド ' + (n / 240).toFixed(1) + '秒';
     }
     g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#fff'; g.font = '13px sans-serif';
-    g.fillText(no + ' ' + T.goalText(d.goal) + ' /' + d.limit + '発' + info, x + 4, y + 15);
+    g.fillText(no + '  ' + d.limit + '発' + info, x + 4, y + 15);
   });
   document.title = 'ready';
 }

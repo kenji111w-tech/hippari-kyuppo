@@ -309,10 +309,12 @@ function build() {
     keys.forEach(function (k) { if (d[k] != null && !(Array.isArray(d[k]) && !d[k].length)) parts.push(k + ': ' + JSON.stringify(d[k]).replace(/,/g, ', ')); });
     parts.push('solution: ' + JSON.stringify(o.solution));
     var g = JSON.stringify(d.goal);
-    lines.push('    /* ' + n + (FR[n].cut ? '（区切り）' : '') + ' 1発クリア ' + o.hits + 'マス・いちばん大きい まど ' + o.win + 'マス（向き ' + o.angW + '°） */ st(' + g + ', ' + d.limit + ', { ' + parts.join(', ') + ' }' + (o.tip ? ', ' + JSON.stringify(o.tip) : '') + ')');
+    lines.push('    /* ' + n + (FR[n].cut ? '（区切り）' : '') + (o.fable ? '【作り直し】' + o.nb + '回 はね返る・' : '') + ' 1発クリア ' + o.hits + 'マス・いちばん大きい まど ' + o.win + 'マス（向き ' + o.angW + '°） */ st(' + g + ', ' + d.limit + ', { ' + parts.join(', ') + ' }' + (o.tip ? ', ' + JSON.stringify(o.tip) : '') + ')');
   });
   var src = fs.readFileSync(path.join(root, 'js/stages2.js'), 'utf8');
   src = src.replace(/(\/\* GEN-START \*\/)[\s\S]*?(\n\s*\/\* GEN-END \*\/)/, function (m, a, b) { return a + '\n' + lines.join(',\n') + b; });
+  var redo = names.filter(function (n) { return JSON.parse(fs.readFileSync(path.join(OUT, n + '.json'), 'utf8')).fable; });
+  src = src.replace(/T\.REDO = \{[^}]*\};(\s*\/\/ GEN-REDO)/, function (m, b) { return 'T.REDO = { v: 1, list: ' + JSON.stringify(redo).replace(/,/g, ', ') + ' };' + b; });
   fs.writeFileSync(path.join(root, 'js/stages2.js'), src);
   console.log('stages2.js: ' + names.length + ' ステージ（' + names[0] + '〜' + names[names.length - 1] + '）');
 }

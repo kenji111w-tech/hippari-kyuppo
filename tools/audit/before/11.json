@@ -1,0 +1,1 @@
+{"n":11,"goal":{"targets":1,"flag":1},"limit":4,"kinds":["pads","breaks"],"hits":86,"fallRate":0,"win":2,"angW":0.5,"robust":0.125,"winNb":11,"winT":4.21,"winLen":2043,"straight":0,"straightWin":0,"short2Win":0,"minNb":3,"allNb":8,"use":{"pads":0.84,"breaks":0.86},"bareSame":0.5}
