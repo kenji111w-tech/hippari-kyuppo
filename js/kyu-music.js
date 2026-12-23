@@ -89,7 +89,7 @@
         loading[name] = null; apply();
       }).catch(function () { loading[name] = null; failed[name] = true; });
     }
-    function level() { return enabled ? VOL * (ducked ? DUCK : 1) : 0; }
+    function level(name) { var t = TRACKS[name || (cur && cur.name) || want]; return enabled ? VOL * (t && t.gain || 1) * (ducked ? DUCK : 1) : 0; }   // gain：曲ごとの 大きさ（曲の RMS を そろえる）
     function ramp(g, to, sec) {
       var t = ac.currentTime;
       g.gain.cancelScheduledValues(t); g.gain.setValueAtTime(g.gain.value, t); g.gain.linearRampToValueAtTime(to, t + sec);
@@ -97,7 +97,7 @@
     function apply() {
       if (!ac || !unlocked) return;
       var name = enabled ? want : null;
-      if (cur && cur.name === name) { ramp(cur.gain, level(), FADE * 0.6); return; }
+      if (cur && cur.name === name) { ramp(cur.gain, level(name), FADE * 0.6); return; }
       if (cur) stopCur();
       if (!name) return;
       if (!bufs[name]) { load(name); return; }   // 読めたら apply() が もう一度 よばれる
@@ -106,7 +106,7 @@
       src.loopStart = b.region.start + (TRACKS[name].intro || 0); src.loopEnd = b.region.end;
       g.gain.value = 0; src.connect(g); g.connect(out);
       var t = ac.currentTime;
-      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level(), t + FADE);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(level(name), t + FADE);
       src.start(t, b.region.start);
       cur = { name: name, src: src, gain: g };
       (opt.preload && opt.preload[name] || []).forEach(load);   // 次に要りそうな曲を 先に読む

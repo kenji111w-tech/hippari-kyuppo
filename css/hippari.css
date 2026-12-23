@@ -379,3 +379,37 @@ button { font: inherit; color: inherit; cursor: pointer; }
 /* 音楽（BGM）の オンオフ：音・BGM・遊び方 の 3つを 1行に */
 #scr-title .sub-actions { grid-template-columns: repeat(3, 1fr); }
 :root[data-kyu-theme] #scr-title .sub-actions .btn, #scr-title .sub-actions .btn { white-space: nowrap; letter-spacing: 0; padding-left: 4px; padding-right: 4px; }
+
+
+/* ---------- 設定書 v1（KYUPPO WORKS）の 磨き：タイトル・ステージえらび・HUD・結果 ---------- */
+.title-logo span { color: #F5C21B; -webkit-text-stroke: 2px #3A2630; text-shadow: 0 4px 0 #E0A90E, 0 7px 0 rgba(58,38,48,.25); }
+.title-logo { color: #3A2630; }
+.mode-row .btn.daily .d-main { font-size: 17px; white-space: nowrap; letter-spacing: .02em; }
+.mode-row .btn.daily small { font-size: 12px; line-height: 1.3; }
+.kw-credit { margin: 2px 0 0; display: flex; align-items: center; justify-content: center; gap: 7px; font: 900 11px/1 var(--kyu-font); letter-spacing: .14em; color: #5A3E2B; opacity: .85; }
+.kw-mark { width: 24px; height: 24px; border-radius: 50%; background: #F5C21B; border: 2px solid #17151F; display: grid; place-items: center; overflow: hidden; }
+.kw-mark img { width: 21px; height: auto; margin-top: 2px; }
+/* ステージえらび：つぎの ステージの 上に キュッポ（ふわふわ 2.4 秒） */
+.sel-grid button { position: relative; box-shadow: 0 3px 0 rgba(90,62,43,.32); transition: transform 90ms ease-out, box-shadow 90ms ease-out; }
+.sel-grid button:active:not(.lock) { transform: translateY(2px) scale(.94); box-shadow: 0 0 0 rgba(90,62,43,.32); }
+.sel-grid button.clear { background: linear-gradient(#FFFDF2, #FFF1C2); }
+.sel-grid button.next { background: linear-gradient(#5AA8F0, #2F8FE0); }
+.sel-grid button.lock { box-shadow: none; }
+.sel-kyu { position: absolute; left: 50%; top: -19px; width: 34px; margin-left: -17px; pointer-events: none; animation: kr-idle 2.4s ease-in-out infinite; transform-origin: 50% 100%; }
+.sel-kyu img { width: 34px; height: auto; display: block; }
+@keyframes kr-idle { 0%, 100% { transform: translateY(0) scale(1, 1); } 50% { transform: translateY(-4%) scale(.985, 1.015); } }
+.sel-grid { padding-top: 14px; }
+/* HUD：うすい 影の 帯・数字は 読みやすく */
+.hud { background: linear-gradient(#FFFFFF, #FFF8E6); box-shadow: 0 3px 0 rgba(90,62,43,.12); position: relative; z-index: 1; }
+.hud-score b { color: #3A2630; text-shadow: 0 2px 0 rgba(245,194,27,.55); }
+.goalbar { background: linear-gradient(#FFF7D6, #FFEFC0); }
+.goalbar .g-no { background: #3A2630; }
+/* 結果：キュッポの 表情（クリア＝えっへん／一筆＝わくわく／打てる数 切れ＝かなしい …）。ポップ 0.7 秒 */
+.res-score { position: relative; }
+.res-kyu { position: absolute; right: 6px; top: -22px; width: 70px; height: 66px; pointer-events: none; z-index: 1; }
+.res-kyu img { width: 70px; height: auto; display: block; }
+.res-kyu.pop { animation: kr-cheer .7s cubic-bezier(.3,1.6,.5,1) 1; transform-origin: 50% 100%; }
+@keyframes kr-cheer { 0% { transform: translateY(0) scale(1.06, .92); } 40% { transform: translateY(-16%) scale(.95, 1.06) rotate(-4deg); } 70% { transform: translateY(-6%) rotate(3deg); } 100% { transform: translateY(0) scale(1, 1); } }
+@media (max-height: 700px) { .res-kyu { width: 56px; height: 53px; top: -16px; } .res-kyu img { width: 56px; } }
+@media (max-height: 600px) { .kw-credit { display: none; } }
+@media (prefers-reduced-motion: reduce) { .sel-kyu, .res-kyu.pop { animation: none; } .sel-grid button { transition: none; } }

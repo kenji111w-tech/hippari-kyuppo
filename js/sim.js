@@ -517,16 +517,16 @@
       g.strokeStyle = col; g.lineWidth = 4 - pw * 1.6; g.lineCap = 'round';
       g.beginPath(); g.moveTo(k.x + nxp * 22, k.y + nyp * 22); g.lineTo(kx - Math.cos(au) * 8, ky - Math.sin(au) * 8); g.lineTo(k.x - nxp * 22, k.y - nyp * 22); g.stroke();
       g.fillStyle = INK; g.beginPath(); g.arc(k.x + nxp * 22, k.y + nyp * 22, 4, 0, 7); g.arc(k.x - nxp * 22, k.y - nyp * 22, 4, 0, 7); g.fill();
-      A.kyuppo(g, kx, ky, KR, { sx: 1 + pw * 0.22, sy: 1 - pw * 0.12, ang: au, face: pw > 0.6 ? 'pull' : 'happy' });
+      A.kyuppo(g, kx, ky, KR, { sx: 1 + pw * 0.22, sy: 1 - pw * 0.12, ang: au, face: on ? 'focused' : (o.face || 'normal') });   // ひっぱって いる 間は しゅうちゅう
       if (on) { g.fillStyle = col; g.font = '900 13px "DIN Alternate",sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(pw > 0.98 ? 'MAX' : Math.round(pw * 100) + '%', kx + Math.cos(au) * 30, ky + Math.sin(au) * 30); }
     } else if (k.fall) {
       var fs = Math.max(0.05, 1 - k.fall / 0.45);
-      A.kyuppo(g, k.x, k.y, KR * fs, { rot: k.fall * 14, face: 'dizzy' });
+      A.kyuppo(g, k.x, k.y, KR * fs, { rot: k.fall * 14, face: 'surprised' });   // あなに 落ちる：びっくり
     } else {
       var sq = k.squash;
-      // o.mood：画面がわの 気分（'joy' 当たり・クリア／'worry' あな・からぶり）。物理には かかわらない
-      var mood = o.mood === 'joy' || o.mood === 'worry' ? o.mood : null;
-      A.kyuppo(g, k.x, k.y, KR, { sx: 1 - sq * 0.25, sy: 1 + sq * 0.15, ang: k.sqa, rot: k.moving ? Math.sin(k.spin) * 0.5 : 0, face: mood || (k.moving && Math.hypot(k.vx, k.vy) > 500 ? 'pull' : 'happy'), blink: !mood && !k.moving && (t % 3.2) < 0.12 });
+      // o.face：画面がわの 表情（リグの 名前。excited 当たり・proud クリア・surprised あな・worried からぶり／のこり 1 など）。o.mood（'joy'／'worry'）は むかしの 名前。o.pose：よろこび・びくっ。物理には かかわらない
+      var face = o.face || (o.mood === 'joy' ? 'happy' : o.mood === 'worry' ? 'worried' : null);
+      A.kyuppo(g, k.x, k.y, KR, { sx: 1 - sq * 0.25, sy: 1 + sq * 0.15, ang: k.sqa, rot: k.moving ? Math.sin(k.spin) * 0.5 : 0, face: face || (k.moving && Math.hypot(k.vx, k.vy) > 500 ? 'focused' : 'normal'), blink: !face && !k.moving && (t % 3.8) < 0.14, pose: !k.moving && !this.calm ? o.pose : null });
     }
     // きらきら・点
     this.fx.forEach(function (f) { g.globalAlpha = 1 - f.t / 0.5; g.fillStyle = f.c; g.beginPath(); g.arc(f.x, f.y, 3.5, 0, 7); g.fill(); });

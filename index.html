@@ -37,6 +37,7 @@
     <button class="btn small" id="btn-sound" aria-pressed="true">音 オン</button>
     <button class="btn small" id="btn-bgm" aria-pressed="true">BGM オン</button>
   </div>
+  <p class="kw-credit" aria-label="KYUPPO WORKS"><span class="kw-mark" id="kw-mark" aria-hidden="true"></span>KYUPPO WORKS</p>
 </section>
 
 <!-- ステージえらび -->
@@ -116,6 +117,7 @@
 <!-- 結果 -->
 <section class="screen wrap" id="scr-result" hidden>
   <div class="res-score">
+    <div class="res-kyu" id="res-kyu" aria-hidden="true"></div>
     <div class="modetag" id="res-mode">エンドレス</div>
     <div class="res-reason" id="res-reason"></div>
     <div class="num" id="res-num">0</div>
@@ -136,6 +138,7 @@
 <!-- ダンジョンの 結果 -->
 <section class="screen wrap" id="scr-dres" hidden>
   <div class="res-score">
+    <div class="res-kyu" id="dres-kyu" aria-hidden="true"></div>
     <div class="modetag" id="dres-mode">ダンジョン</div>
     <div class="res-reason" id="dres-reason"></div>
     <div class="num" id="dres-num"><span class="b">B</span>1</div>
@@ -183,6 +186,7 @@
 
 <script src="js/sound.js"></script>
 <script src="js/kyu-music.js"></script>
+<script src="js/kyuppo-rig.js"></script>
 <script src="js/art.js"></script>
 <script src="js/sim.js"></script>
 <script src="js/stages.js"></script>

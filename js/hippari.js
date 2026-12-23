@@ -96,11 +96,16 @@
      門（ダンジョンの 入口）と ダンジョンの フロア＝探索の曲、ボスが 生きている フロア＝ボス戦の曲、ほかの 画面は 音楽なし。
      「音 オフ」（ぜんぶ 消す）でも「BGM オフ」でも 鳴らない。たしかめ・ちからの 一覧を 開いている 間は 小さく */
   var MUS = window.KyuMusic ? window.KyuMusic.create({
-    tracks: { dungeon: { url: 'audio/dungeon.m4a', len: 76.8 }, boss: { url: 'audio/boss.m4a', len: 67.692, intro: 6.154 } },
-    vol: 0.2, ctx: SND.ctx, preload: { dungeon: ['boss'] }
+    tracks: { dungeon: { url: 'audio/dungeon.m4a', len: 76.8 }, boss: { url: 'audio/boss.m4a', len: 67.692, intro: 6.154, gain: 0.7 },
+              title: { url: 'audio/title.m4a', len: 60.952381 }, stage: { url: 'audio/stage.m4a', len: 60.0, gain: 0.85 } },
+    vol: 0.2, ctx: SND.ctx, preload: { dungeon: ['boss'], title: ['stage'] }
   }) : null;
+  /* 設定書 v1：タイトル・ステージえらび・結果＝「ぽーんと 午後の はねっこ」（title）、ステージ・エンドレス・今日の1回＝「はね返り ひらめき帳」（stage）。
+     ボスの曲は ほかより 大きかったので 0.7 倍（曲の RMS を そろえる） */
   function bgmPick() {
     if (cur === 'dgn') return 'dungeon';
+    if (cur === 'title' || cur === 'select' || cur === 'result' || cur === 'dres') return 'title';
+    if (cur === 'play' && mode !== 'dungeon') return 'stage';
     if (cur !== 'play' || mode !== 'dungeon' || !sim || sim.over) return null;
     return sim.kind === 'boss' && sim.boss && !sim.boss.dead && !sim.cleared ? 'boss' : 'dungeon';
   }
@@ -108,7 +113,7 @@
     if (!MUS) return;
     MUS.setEnabled(!settings.mute && settings.bgm !== false);
     MUS.setTrack(bgmPick());
-    MUS.duck(!!(quitOpen || listOpen));
+    MUS.duck(!!(quitOpen || listOpen || nowMs() < fanfareT));
   }
   function applyBgm() {
     var on = settings.bgm !== false;
@@ -118,6 +123,19 @@
   }
   $('btn-bgm').onclick = function () { settings.bgm = settings.bgm === false; saveSettings(); applyBgm(); SND.tap(); };
   applyMute(); applyBgm();
+
+  /* キュッポの 絵（共通リグの SVG）：ステージえらび・結果・クレジットの マーク */
+  function kyuSvg(face, size, cls) {
+    if (!window.KyuppoRig) return '';
+    var s = '<img alt="" draggable="false" width="' + size + '" src="data:image/svg+xml,' + encodeURIComponent(KyuppoRig.svg(face, { size: size })) + '">';   // 画像に して 文字（番号の 1）を ボタンの 文字に まぜない
+    return cls ? '<span class="' + cls + '" aria-hidden="true">' + s + '</span>' : s;
+  }
+  function resKyu(id, face) {
+    var el = $(id); if (!el) return;
+    el.innerHTML = kyuSvg(face, 96); el.setAttribute('data-face', face);
+    el.classList.remove('pop'); void el.offsetWidth; if (!calmNow()) el.classList.add('pop');
+  }
+  if ($('kw-mark')) $('kw-mark').innerHTML = kyuSvg('normal', 21);
 
   /* ---------- タイトル ---------- */
   function refreshTitle() {
@@ -153,7 +171,7 @@
     for (var n = a0; n <= b0; n++) {
       var st = starsOf(n), lk2 = !unlocked(n), cls = lk2 ? 'lock' : st ? 'clear' : n === nx ? 'next' : '';
       var star = st ? '★★★'.slice(0, st) + '<span class="no">' + '★★★'.slice(st) + '</span>' : '';
-      html += '<button class="' + cls + '" data-n="' + n + '"' + (n % 10 === 0 && n > 30 ? ' data-cut="1"' : '') + (!st && redo.indexOf(n) >= 0 ? ' data-new="1"' : '') + (lk2 ? ' aria-disabled="true"' : '') + ' aria-label="ステージ' + n + (st ? ' ★' + st : lk2 ? ' まだ' : '') + '">' + n + '<i>' + star + '</i></button>';
+      html += '<button class="' + cls + '" data-n="' + n + '"' + (n % 10 === 0 && n > 30 ? ' data-cut="1"' : '') + (!st && redo.indexOf(n) >= 0 ? ' data-new="1"' : '') + (lk2 ? ' aria-disabled="true"' : '') + ' aria-label="ステージ' + n + (st ? ' ★' + st : lk2 ? ' まだ' : '') + '">' + (cls === 'next' ? kyuSvg('normal', 34, 'sel-kyu') : '') + n + '<i>' + star + '</i></button>';
     }
     $('sel-grid').innerHTML = html;
     $('sel-stars').textContent = '★ ' + totalStars();
@@ -176,12 +194,33 @@
   var cv = $('cv'), cx = cv.getContext('2d'), view = { s: 1, dpr: 1 };
   /* ---------- 手ざわり：キュッポの 顔（当たり・クリアで にっこり／あな・からぶりで しょんぼり）と 一筆の きらきら ----------
      画面だけ（物理・点・記録には さわらない）。一筆＝ステージを 1発目で クリア */
-  var feel = { mood: null, until: 0, shotHit: false, trail: [], one: null };
+  var feel = { mood: null, until: 0, face: null, pose: null, shotHit: false, trail: [], one: null };
   function nowMs() { return performance.now(); }
-  function setMood(m, ms) { feel.mood = m; feel.until = ms ? nowMs() + ms : Infinity; }
+  /* 表情（設定書 v1・共通リグ）：mood＝'joy'／'worry'（むかしからの 気分）、face＝リグの 表情、pose＝よろこび（cheer）・びくっ（flinch）。
+     当たり＝わくわく・クリア／ボス げきは＝えっへん・あな／ダメージ＝びっくり＋びくっ・からぶり＝こまった・おしまい＝かなしい。
+     なにも ない ときも のこり 1発（ステージ）・ハート 1（ダンジョン）なら こまった顔。ひっぱって いる 間は しゅうちゅう（sim.render） */
+  function setMood(m, ms, face, pose, delay) {   // delay：ポーズを 始めるまで（あなは 落ちきって スタート台に もどってから びくっ）
+    feel.mood = m; feel.until = ms ? nowMs() + ms : Infinity;
+    feel.face = face || (m === 'joy' ? 'happy' : m === 'worry' ? 'worried' : null);
+    feel.pose = pose ? { name: pose, t0: nowMs() + (delay || 0) } : null;
+  }
   function moodNow() { return feel.mood && nowMs() < feel.until ? feel.mood : null; }
-  function feelReset() { feel.mood = null; feel.until = 0; feel.shotHit = false; feel.trail = []; feel.one = null; }
-  function hitJoy() { feel.shotHit = true; setMood('joy', 900); }
+  function faceNow() {
+    if (moodNow()) return feel.face;
+    if (!sim || sim.over || sim.k.moving || cur !== 'play') return null;
+    if (mode === 'dungeon') return sim.hearts === 1 ? 'worried' : null;
+    return typeof sim.left === 'function' && sim.limit < 1e8 && sim.left() === 1 ? 'worried' : null;
+  }
+  function poseNow() {
+    var p = feel.pose; if (!p || calmNow() || !window.KyuppoRig) return null;
+    var t = (nowMs() - p.t0) / 1000, d = KyuppoRig.POSE[p.name] ? KyuppoRig.POSE[p.name].dur : 0;
+    return t >= 0 && t < d ? { name: p.name, t: t } : null;
+  }
+  function feelReset() { feel.mood = null; feel.until = 0; feel.face = null; feel.pose = null; feel.shotHit = false; feel.trail = []; feel.one = null; }
+  function hitJoy() { feel.shotHit = true; setMood('joy', 900, 'excited'); }
+  /* ファンファーレ中は BGM を 小さく（2.3 秒） */
+  var fanfareT = 0;
+  function fanfare() { fanfareT = nowMs() + 2300; bgmSync(); setTimeout(bgmSync, 2350); }
   function calmNow() { return CALM_MQ ? CALM_MQ.matches : false; }
   function trackTrail() {
     if (!sim || !sim.k.moving || feel.one) return;
@@ -228,17 +267,17 @@
     star: function (n) { SND.star(n); hitJoy(); if (n === 3) kyuSay('3コンボ！ びよーん', { pos: 'top', ms: 1300 }); },
     target: function () { SND.target(); hitJoy(); },
     brk: function () { SND.brk(); hitJoy(); },
-    fall: function () { SND.fall(); setMood('worry', 1600); showWarn('おちた！ スタート台へ', 1100); },
+    fall: function () { SND.fall(); setMood('worry', 1600, 'surprised', 'flinch', 480); showWarn('おちた！ スタート台へ', 1100); },
     sw: function () { SND.sw(); hitJoy(); showWarn('とびらが ひらいた', 1100, 'info'); },
     flag: function () { SND.flag(); hitJoy(); },
     stop: function () { if (!feel.shotHit && !sim.over && !moodNow()) setMood('worry', 1100); },
     undo: function () { SND.undo(); showWarn('1回で ' + sim.goal.combo + 'つ以上 とってね', 1300, 'info'); },
-    room: function (n) { SND.room(); hitJoy(); showWarn('へや ' + n + ' クリア！', 900, 'good'); },
+    room: function (n) { SND.room(); hitJoy(); setMood('joy', 1400, 'happy', 'cheer'); showWarn('へや ' + n + ' クリア！', 900, 'good'); },
     newRoom: function () { hudKey = ''; feel.trail = []; },
     over: function (why) {
       var one = why === 'clear' && mode === 'stage' && sim.shots === 1;
-      setMood(why === 'clear' ? 'joy' : 'worry', 0);
-      if (why === 'clear') { SND.best(); showWarn('クリア！', 0, 'good'); kyuSay(one ? '一筆で クリア！ すごい〜' : 'クリア！ ひっぱり上手〜', { pos: 'top', ms: 1500 }); }
+      if (why === 'clear') setMood('joy', 0, one ? 'excited' : 'proud', 'cheer'); else setMood('worry', 0, 'sad');
+      if (why === 'clear') { SND.best(); fanfare(); showWarn('クリア！', 0, 'good'); kyuSay(one ? '一筆で クリア！ すごい〜' : 'クリア！ ひっぱり上手〜', { pos: 'top', ms: 1500 }); }
       else SND.over();
       if (one) oneShotClear();
       endTimer = setTimeout(function () { finish(why); }, why === 'clear' ? (one ? 1900 : 1100) : 900);
@@ -324,6 +363,7 @@
       : '<div><b>' + r.shots + '</b><span>打った</span></div><div><b>' + r.got + '</b><span>★とった</span></div><div><b>' + r.combo + '</b><span>最大コンボ</span></div><div><b>' + r.best + '</b><span>自己ベスト</span></div>';
     $('btn-retry').textContent = stg ? (r.why === 'clear' && r.stage < STG.COUNT ? 'つぎのステージ' : 'もう一回') : r.mode === 'daily' ? 'エンドレスで もう一回' : 'もう一回';
     $('btn-select').hidden = !stg; $('btn-title').hidden = stg;
+    resKyu('res-kyu', r.why === 'clear' ? (stg && r.shots === 1 ? 'excited' : stg && r.stars >= 3 ? 'proud' : 'happy') : r.newBest ? 'proud' : r.why === 'shots' ? 'sad' : r.why === 'quit' ? 'wink' : 'happy');
   }
   function starText(k) { return '★★★'.slice(0, k) + '<s>' + '★★★'.slice(k) + '</s>'; }
   function reasonText(w, stg) { return w === 'clear' ? 'クリア！' : w === 'shots' ? (stg ? '打てる数が なくなった' : 'へやで 打てる数が なくなった') : 'ここまで'; }
@@ -455,7 +495,7 @@
     var k = view.s * view.dpr;
     cx.setTransform(k, 0, 0, k, 0, 0);
     sim.calm = CALM_MQ ? CALM_MQ.matches : false;
-    sim.render(cx, { aim: aim && sim.canShoot() && !tip ? aim : null, tip: tip, fast: fast, mood: moodNow(), under: feel.one ? drawTrail : null });
+    sim.render(cx, { aim: aim && sim.canShoot() && !tip ? aim : null, tip: tip, fast: fast, mood: moodNow(), face: faceNow(), pose: poseNow(), under: feel.one ? drawTrail : null });
   }
   function snapshot() {
     aim = null; drawPlay();
@@ -488,8 +528,19 @@
     var c = hero.cv.getContext('2d'), W = hero.w, H = hero.h, k = hero.dpr;
     c.setTransform(k, 0, 0, k, 0, 0); c.clearRect(0, 0, W, H);
     var bx = 18, by = 8, bw = W - 36, bh = H - 16;
-    c.fillStyle = '#FFF8E6'; c.strokeStyle = A.INK; c.lineWidth = 3;
+    // 設定書 v1：空色 → クリームの 空・ゆっくり 流れる 雲・木の わく
+    var sky = c.createLinearGradient(0, by, 0, by + bh); sky.addColorStop(0, '#8FD0F4'); sky.addColorStop(0.62, '#D8F0FB'); sky.addColorStop(1, '#FFF8E6');
+    c.fillStyle = sky; c.strokeStyle = A.INK; c.lineWidth = 3;
     c.beginPath(); if (c.roundRect) c.roundRect(bx, by, bw, bh, 16); else c.rect(bx, by, bw, bh); c.fill();
+    c.save(); c.clip();
+    var calm = calmNow();
+    [[0.2, 0.2, 1], [0.7, 0.12, 0.8], [1.05, 0.33, 0.65]].forEach(function (cl, i) {
+      var cxp = bx + (((cl[0] + (calm ? 0 : t * 0.012 * (i + 1))) % 1.3) - 0.15) * bw, cyp = by + cl[1] * bh, s = cl[2] * Math.min(1.2, bw / 300);
+      c.fillStyle = 'rgba(255,255,255,.85)'; c.beginPath(); c.ellipse(cxp, cyp, 26 * s, 9 * s, 0, 0, 7); c.ellipse(cxp - 10 * s, cyp - 6 * s, 12 * s, 9 * s, 0, 0, 7); c.ellipse(cxp + 9 * s, cyp - 8 * s, 14 * s, 11 * s, 0, 0, 7); c.fill();
+    });
+    c.fillStyle = '#9BD77E'; c.beginPath(); c.ellipse(bx + bw * 0.3, by + bh + 8, bw * 0.45, 26, 0, 0, 7); c.ellipse(bx + bw * 0.85, by + bh + 12, bw * 0.35, 30, 0, 0, 7); c.fill();
+    c.restore();
+    c.beginPath(); if (c.roundRect) c.roundRect(bx, by, bw, bh, 16); else c.rect(bx, by, bw, bh);
     c.lineWidth = 8; c.strokeStyle = '#C98A4B'; c.stroke(); c.lineWidth = 2.5; c.strokeStyle = A.INK; c.stroke();
     var P = function (p) { return [bx + 10 + p[0] * (bw - 20), by + 10 + p[1] * (bh - 20)]; };
     var ph = (t % 3.6) / 3.6, r = Math.max(14, Math.min(26, bh * 0.1));
@@ -508,8 +559,8 @@
       c.strokeStyle = '#C0507A'; c.lineWidth = 3.5; c.lineCap = 'round';
       c.beginPath(); c.moveTo(p0[0] + nx, p0[1] + ny); c.lineTo(p0[0] + ox, p0[1] + oy); c.lineTo(p0[0] - nx, p0[1] - ny); c.stroke();
       c.fillStyle = A.INK; c.beginPath(); c.arc(p0[0] + nx, p0[1] + ny, 4, 0, 7); c.arc(p0[0] - nx, p0[1] - ny, 4, 0, 7); c.fill();
-      A.kyuppo(c, p0[0] + ox, p0[1] + oy, r, { sx: 1 + pull * 0.2, sy: 1 - pull * 0.1, ang: ang, face: 'pull' });
-    } else A.kyuppo(c, kp[0], kp[1], r, { rot: Math.sin(flyQ * 20) * 0.4, face: flyQ < 0.9 ? 'pull' : 'happy' });
+      A.kyuppo(c, p0[0] + ox, p0[1] + oy, r, { sx: 1 + pull * 0.2, sy: 1 - pull * 0.1, ang: ang, face: pull > 0.15 ? 'focused' : (t % 3.8) < 0.14 ? 'blink' : 'normal' });
+    } else A.kyuppo(c, kp[0], kp[1], r, { rot: flyQ < 0.97 ? Math.sin(flyQ * 20) * 0.4 : 0, face: flyQ < 0.97 ? 'excited' : ph > 0.93 ? 'wink' : 'happy' });   // とぶ＝わくわく・着地＝にっこり → ウインク
   }
 
   /* ---------- 遊び方（3ステップ） ---------- */
@@ -999,8 +1050,8 @@
     dud: function () { SND.dDud(); setMood('worry', 900); },
     stop: function () { if (!feel.shotHit && !sim.over && !moodNow()) setMood('worry', 1100); },
     acorn: function () { SND.sw(); },
-    fall: function () { SND.fall(); setMood('worry', 1600); showWarn('おちた！ ハート −1', 1100); },
-    hurt: function (h, why) { SND.dHurt(why === 'big'); setMood('worry', 1300); try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {} },
+    fall: function () { SND.fall(); setMood('worry', 1600, 'surprised', 'flinch', 480); showWarn('おちた！ ハート −1', 1100); },
+    hurt: function (h, why) { SND.dHurt(why === 'big'); setMood('worry', 1300, 'surprised', 'flinch'); try { if (navigator.vibrate) navigator.vibrate(60); } catch (e) {} },
     clang: function () { SND.dClang(); },
     boom: function () { SND.dBoom(); },
     spawn: function () { SND.dSpawn(); },
@@ -1016,10 +1067,11 @@
     angry: function (e) { SND.undo(); showWarn(e.name + 'が おこった！ カウントが へる', 1500); },
     bigAttack: function () { SND.dRocks(); try { if (navigator.vibrate) navigator.vibrate([40, 30, 80]); } catch (e) {} },
     land: function () { SND.dSlam(true); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {} },
-    bossDown: function (e) { bgmSync(); SND.best(); setMood('joy', 2500); banner('たおした！', e.name, 'win', 1800); kyuSay('やったー！ ' + e.name + 'を たおした', { pos: 'top', ms: 1600 }); },
-    allDown: function (f) { SND.room(); setMood('joy', 2000); showWarn('ぜんぶ たおした！', 1000, 'good'); var sd = sim.seed; if (f < D.FLOORS) setTimeout(function () { D.genFloor(sd, f + 1); }, 60); },   // つぎの へやを 先に 作っておく
+    bossDown: function (e) { bgmSync(); SND.best(); fanfare(); setMood('joy', 2500, 'proud', 'cheer'); banner('たおした！', e.name, 'win', 1800); kyuSay('やったー！ ' + e.name + 'を たおした', { pos: 'top', ms: 1600 }); },
+    allDown: function (f) { SND.room(); if (!(moodNow() && feel.face === 'proud')) setMood('joy', 2000, 'happy', 'cheer');   // ボス げきはの えっへんは そのまま
+      showWarn('ぜんぶ たおした！', 1000, 'good'); var sd = sim.seed; if (f < D.FLOORS) setTimeout(function () { D.genFloor(sd, f + 1); }, 60); },   // つぎの へやを 先に 作っておく
     floorClear: function (f) {
-      SND.dFloor();
+      SND.dFloor(); fanfare();
       var s = sim;
       var bossF = s.kind === 'boss';
       $('dg-veil-tag').textContent = bossF ? 'B' + f + ' ボス たおした' : 'B' + f + ' クリア';
@@ -1037,7 +1089,7 @@
       enterFloor(false);
     },
     over: function (why) {
-      setMood(why === 'win' ? 'joy' : 'worry', 0);
+      if (why === 'win') setMood('joy', 0, 'proud', 'cheer'); else setMood('worry', 0, 'sad');
       if (why === 'dead') SND.dOver(); else if (why === 'win') SND.best(); else SND.over();
       endTimer = setTimeout(function () { finishDungeon(why); }, why === 'win' ? 300 : 1000);
     }
@@ -1113,6 +1165,7 @@
     n.style.animation = 'none'; void n.offsetWidth; n.style.animation = '';
     $('dres-grade').innerHTML = '<b>' + rk[0] + '</b><span>' + rk[1] + '</span>';
     $('dres-newbest').hidden = !r.newBest;
+    resKyu('dres-kyu', r.why === 'win' || r.newBest ? 'proud' : r.why === 'dead' ? 'sad' : 'wink');
     $('dres-stats').innerHTML = '<div><b>' + r.kills + '</b><span>たおした</span></div><div><b>' + (r.bosses || 0) + '</b><span>ボス</span></div><div><b>' + r.score + '</b><span>スコア</span></div><div><b>' + Math.floor(sec / 60) + ':' + ('0' + sec % 60).slice(-2) + '</b><span>じかん</span></div>';
     $('dres-loot').innerHTML = '<div class="row"><i class="acorn-ic"></i><span class="big">+' + r.got + '<small>どんぐり</small></span><span class="tot">もちもの<b>' + r.total + '</b></span></div>' +
       '<div class="split"><span>テキ<b>' + r.acorns.enemy + '</b></span><span>フロア<b>' + r.acorns.floor + '</b></span><span>われる箱<b>' + r.acorns.box + '</b></span>' + (r.acorns.boss ? '<span>ボス<b>' + r.acorns.boss + '</b></span>' : '') + (r.acorns.chest ? '<span>たからばこ<b>' + r.acorns.chest + '</b></span>' : '') + '</div>' +
@@ -1201,7 +1254,7 @@
     stars: starsMap, totalStars: totalStars, unlocked: unlocked, result: function () { return lastResult; },
     jstDate: jstDate, dailySeed: dailySeed, best: best, makeCard: function () { return makeCard(); }, rankOf: rankOf,
     aim: function () { return aim; }, view: function () { return view.s; },
-    feel: function () { return { mood: moodNow(), trail: feel.trail.length, one: feel.one ? feel.one.pts.length : 0 }; },
+    feel: function () { return { mood: moodNow(), face: faceNow(), pose: feel.pose ? feel.pose.name : null, trail: feel.trail.length, one: feel.one ? feel.one.pts.length : 0 }; },
     startDungeon: startDungeon, finishDungeon: finishDungeon, dgMeta: dgMeta, dgRun: dgRun, dgDailySeed: dgDailySeed, dgDailyRec: dgDailyRec, dgDailyRun: dgDailyRun, daily: function () { return dgDaily; }, makeDgCard: function () { return makeDgCard(); }, nextFloor: dgNext, cards: function () { return cardList.slice(); }, pickCard: pickCard, listOpen: function () { return listOpen; }, fast: function () { return fast; }, tip: function () { return tip; }
   };
 

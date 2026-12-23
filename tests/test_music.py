@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """ひっぱりキュッポ：音楽（BGM）の確かめ（Playwright・chromium）
 使い方: python3 tests/test_music.py
-- 門とダンジョン＝探索の曲（dungeon）、ボスのフロア＝ボス戦の曲（boss）、ボスを たおすと 探索の曲へ、結果・タイトル・ステージは 音楽なし
+- 門とダンジョン＝探索の曲（dungeon）、ボスのフロア＝ボス戦の曲（boss）、ボスを たおすと 探索の曲へ
+- 設定書 v1：タイトル・ステージえらび・結果＝タイトルの曲（title・60.95 秒）、ステージ＝ステージの曲（stage・60 秒）。ボスの曲は 0.7 倍・ステージの曲は 0.85 倍（曲の大きさを そろえる）
 - 「音 オフ」「BGM オフ」で 鳴らない（設定は のこる）、やめる？の たしかめの 間は 小さく（duck）
 - ループの区間（m4a の 先頭の余白を のぞく・ボスは 前奏の あとから くりかえす）・ファイルの 大きさ・ページの エラーなし"""
 import functools, http.server, os, pathlib, socketserver, sys, threading, json
@@ -26,7 +27,7 @@ def info(pg): return pg.evaluate('__hip.music()')
 def wait_play(pg, name, ms=20000):
     pg.wait_for_function("(()=>{const i=__hip.music(); return i && i.playing===%s})()" % json.dumps(name), timeout=ms)
 
-for n, lim in (('dungeon', 520000), ('boss', 520000)):
+for n, lim in (('dungeon', 520000), ('boss', 520000), ('title', 480000), ('stage', 480000)):
     sz = (REPO / 'audio' / (n + '.m4a')).stat().st_size
     ok(sz < lim, 'audio/%s.m4a は 小さい（%d KB）' % (n, sz // 1024), sz)
 
@@ -48,7 +49,14 @@ with sync_playwright() as p:
         pg.evaluate("document.getElementById('tut').hidden=true")
     pg.wait_for_timeout(300)
     i = info(pg)
-    ok(i['unlocked'] and i['want'] is None and i['playing'] is None, 'タイトルは 音楽なし（タップで 音の許可は とれた）', i)
+    ok(i['unlocked'] and i['want'] == 'title', 'タイトルは タイトルの曲（タップで 音の許可が とれたら）', i)
+    wait_play(pg, 'title')
+    i = info(pg); rg = i['regions']['title']
+    ok(abs(rg['expected'] - 60.952) < 0.01 and rg['priming'] is not None and abs(rg['end'] - rg['start'] - 60.952) < 0.01 and i['loop']['start'] == rg['start'], 'タイトルの曲の ループ区間（elst を 読んで 60.95 秒・前奏なし）', rg)
+    ok(abs(i['target'] - 0.2) < 1e-6, 'タイトルの曲の 大きさ 0.2', i['target'])
+    pg.click('#btn-stage'); pg.wait_for_timeout(300)
+    ok(pg.evaluate('__hip.screen()') == 'select' and info(pg)['playing'] == 'title', 'ステージえらびも タイトルの曲（そのまま つづく）', info(pg))
+    pg.click('#btn-sel-back'); pg.wait_for_timeout(200)
     pg.click('#btn-dungeon'); pg.wait_for_timeout(200)
     ok(pg.evaluate('__hip.screen()') == 'dgn', 'ダンジョンの 門へ')
     wait_play(pg, 'dungeon')
@@ -71,7 +79,7 @@ with sync_playwright() as p:
     scr = pg.evaluate('__hip.screen()')
     ok(scr in ('dres', 'title'), 'やめると 結果へ', scr)
     i = info(pg)
-    ok(i['want'] is None, '結果の画面は 音楽なし', i)
+    ok(i['want'] == 'title', '結果の画面は タイトルの曲', i)
     pg.evaluate("""(()=>{ const d=JSON.parse(localStorage.getItem('hippari.dg.run')||'null'); return d; })()""")
     pg.evaluate("""(()=>{ const s0=JSON.parse(localStorage.getItem('hippari.dg.run')||'null'); })()""")
     # つづきから：やめたので 自動セーブは けされている → もう一度 作る
@@ -89,6 +97,7 @@ with sync_playwright() as p:
     i = info(pg)
     rg = i['regions']['boss']
     ok(i['playing'] == 'boss', 'ボスの フロアで ボス戦の曲', i)
+    ok(abs(i['target'] - 0.2 * 0.7) < 1e-6, 'ボス戦の曲は 0.7 倍（ほかの 曲と 大きさを そろえる）', i['target'])
     ok(abs(i['loop']['start'] - (rg['start'] + 6.154)) < 0.002 and abs(i['loop']['end'] - rg['end']) < 0.002, 'ボス戦の曲は 前奏（6.15秒）の あとから くりかえす', i['loop'])
     # BGM オフ／オン（遊んでいる 間は「音」ボタン＝ぜんぶ の オンオフ）
     pg.click('#btn-sound2'); pg.wait_for_timeout(800)
@@ -106,7 +115,7 @@ with sync_playwright() as p:
     pg.click('#btn-quit'); pg.wait_for_timeout(200)
     if pg.is_visible('#quit-yes'): pg.click('#quit-yes'); pg.wait_for_timeout(500)
     pg.click('#btn-dres-title'); pg.wait_for_timeout(800)
-    ok(pg.evaluate('__hip.screen()') == 'title' and info(pg)['playing'] is None, 'タイトルに もどると 音楽なし', info(pg))
+    ok(pg.evaluate('__hip.screen()') == 'title' and info(pg)['want'] == 'title', 'タイトルに もどると タイトルの曲', info(pg))
     pg.click('#btn-bgm'); pg.wait_for_timeout(200)
     ok(pg.inner_text('#btn-bgm') == 'BGM オフ' and json.loads(pg.evaluate("localStorage.getItem('hippari.settings')"))['bgm'] is False, '「BGM オフ」が のこる')
     pg.click('#btn-dungeon'); pg.wait_for_timeout(900)
@@ -118,11 +127,15 @@ with sync_playwright() as p:
     pg.click('#btn-bgm'); pg.wait_for_timeout(200)
     pg.click('#btn-dungeon'); wait_play(pg, 'dungeon')
     ok(True, 'BGM オンに もどすと 門で 探索の曲')
-    # ステージ（パズル）は 音楽なし
+    # ステージ（パズル）は ステージの曲
     pg.click('#btn-dgn-back'); pg.wait_for_timeout(300)
-    pg.evaluate("__hip.start('stage', 1)"); pg.wait_for_timeout(900)
-    i = info(pg)
-    ok(pg.evaluate('__hip.screen()') == 'play' and i['want'] is None and i['playing'] is None, 'ステージは 音楽なし（いままでどおり）', i)
+    pg.evaluate("__hip.start('stage', 1)"); wait_play(pg, 'stage')
+    i = info(pg); rg = i['regions']['stage']
+    ok(pg.evaluate('__hip.screen()') == 'play' and i['playing'] == 'stage', 'ステージは ステージの曲', i)
+    ok(abs(rg['end'] - rg['start'] - 60.0) < 0.01 and abs(i['target'] - 0.2 * 0.85) < 1e-6, 'ステージの曲の ループ区間（60 秒）と 大きさ（0.85 倍）', [rg, i['target']])
+    pg.click('#btn-quit'); pg.wait_for_timeout(700)
+    ok(info(pg)['ducked'], 'ステージでも やめる？の 間は 小さく', info(pg))
+    pg.click('#quit-no'); pg.wait_for_timeout(300)
     # タブが 裏に 回ると 止まる
     pg.evaluate("Object.defineProperty(document,'hidden',{configurable:true,get:()=>true}); document.dispatchEvent(new Event('visibilitychange'))"); pg.wait_for_timeout(300)
     ok(info(pg)['state'] == 'suspended', 'タブが 裏に 回ると 止まる', info(pg)['state'])

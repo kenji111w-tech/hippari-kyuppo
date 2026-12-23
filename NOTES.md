@@ -29,3 +29,13 @@
 - 96 は まどの中が テストの たねで 55%（せっけいの たねで 67%）。きじゅん ぎりぎり なので 余力が あれば たねを 変えて 取り直す（`RB=0.72 node tools/redo.js 96 たね`）。
 - 打てる数は greedy 12回（design.js は 24回）で 決めた。88・98 は 2発（greedy 33%）で きびしめ。持ち主の 手ざわりで 3発に しても よい（`tools/out/NN.json` の `def.limit` → build）。
 - 見くらべの 絵は `shots/review/`（コミット しない）。`tools/review.html?list=32,38&dir=../js` で 作れる。
+
+# 磨き（KYUPPO WORKS 設定書 v1）2026-12-24
+設定書：`/home/claude/brand/kyuppo-bible.md`（リグ `js/kyuppo-rig.js` は `brand/bible/kyuppo-rig.js` の 写し。`tests/test_polish.py` が 同じか 見る）。ルール・ステージ・物理・点・記録は 変えて いない。
+- **キュッポ**（`js/art.js` の `kyuppo`）：設定書の すがた（とがった 耳・大きい 顔・1番の 丸・ツヤ・ひげ）＋ リグの 顔。むかしの 顔の 名前（pull・joy・worry・dizzy・happy）も 使える（`HippariArt.faceName`）。`o.pose`＝{name:'cheer'|'flinch', t}。
+- **表情**（`js/hippari.js` の setMood(mood, ms, face, pose, delay)・faceNow・poseNow）：ひっぱる＝focused（sim.render）／当たり＝excited／クリア・ボス げきは＝proud＋cheer（一筆は excited）／へや・フロアの ぜんめつ＝happy＋cheer／あな＝surprised＋flinch（もどってから）／ダメージ＝surprised＋flinch／からぶり・…＝worried／のこり 1発・ハート 1＝worried／打てる数 切れ・ゲームオーバー＝sad。`__hip.feel()` に face・pose。mood（joy／worry）は むかしの まま（test_feel）。動きを減らす では ポーズなし。
+- **テキ・ボス**（`js/dungeon.js`）：線は こげ茶 #5A3E2B・左上の ツヤ・まばたき（blinkAt）・1体ずつ 個性（ポム＝ゆれる 葉と 口・トゲコロ＝きば・フワ＝にっこり・ポンポコ＝あせ・カチカチ＝ツヤと 口・スモリン＝まばたき・ハネカエル＝きらっ）。ボス Lv2＝つの＋きば・Lv3＝かんむり＋ひげ。`HippariDungeon.drawBossIcon(g, lv)`。
+- **UI**：タイトルの 絵＝空と 雲と 草・キュッポ（とぶ＝excited・着地＝happy→wink）・下に KYUPPO WORKS の マーク。ステージえらび＝つぎの ステージの 上で キュッポが ふわふわ・ボタンの 影と 押しこみ。HUD＝うすい 影の 帯。結果（ステージ・ダンジョン）＝カードの 右上に キュッポ（proud／happy／excited／sad／wink）が ポップ。キュッポの 絵は SVG を `<img>` に して 入れる（ボタンの 文字に「1」が まざらない）。
+- **曲**：タイトル・ステージえらび・結果＝`audio/title.m4a`「ぽーんと 午後の はねっこ」（F・126・60.95 秒）、ステージ・エンドレス・今日の1回＝`audio/stage.m4a`「はね返り ひらめき帳」（C・120・60 秒・×0.85）。ダンジョン・ボスの 曲は そのまま（ボスは 大きかったので ×0.7）。曲ごとの 大きさは `kyu-music.js` の tracks[name].gain。作曲は `tools/music/hippari_tracks.py`。ファンファーレ（クリア・ボス・フロア クリア）の 間 2.3 秒 BGM を 小さく。
+- **効果音**（`js/sound.js`）：master 0.45・fall／undo を「低い 1音＋ノイズ」に・best を 1.3 秒の ファンファーレに・dSafe を 上がる 2音に・dFloor に のばす 和音。
+- 写真：`python3 tools/polish/shots.py before after`（before は `git archive ef4d7b3 | tar -x -C /home/claude/polish_srv_hippari/before`）→ `shots/polish/`（コミット しない）。

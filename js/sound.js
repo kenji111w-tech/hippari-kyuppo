@@ -1,4 +1,6 @@
-/* ひっぱりキュッポ：効果音（WebAudio で その場で作る。音のファイルなし） */
+/* ひっぱりキュッポ：効果音（WebAudio で その場で作る。音のファイルなし）
+   設定書 v1 の 4つの 家族：①UI＝短い サイン 1〜2音（tap・dCardSel）②よい＝上がる 2〜3音（star・target・sw・dKill・dSafe…）
+   ③こまる＝低い 1音＋ノイズ（fall・over・undo・dHurt）④大きな ほめ＝ファンファーレ 1〜2秒（best・dFloor・hitofude。鳴る 間 BGM は 小さく）。master 0.45 */
 (function () {
   'use strict';
   var ctx = null, master = null, muted = false;
@@ -7,7 +9,7 @@
     if (!ctx) {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
-      try { ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.5; master.connect(ctx.destination); } catch (e) { ctx = null; return null; }
+      try { ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.45; master.connect(ctx.destination); } catch (e) { ctx = null; return null; }
     }
     return ctx;
   }
@@ -57,13 +59,17 @@
     star: function (n) { var f = 880 * Math.pow(1.122, Math.min(8, (n || 1) - 1) * 2); tone(f, f * 1.5, 0.1, 'triangle', 0.2); tone(f * 1.5, f * 2, 0.12, 'sine', 0.1, 0.06); },
     target: function () { tone(660, 660, 0.06, 'square', 0.08); tone(990, 1320, 0.14, 'triangle', 0.16, 0.05); },
     brk: function () { noise(0.2, 0.25, 600); tone(180, 80, 0.15, 'square', 0.06); },
-    fall: function () { tone(700, 120, 0.45, 'sine', 0.2); },
+    fall: function () { tone(420, 110, 0.42, 'sine', 0.22); noise(0.22, 0.08, 500, 0.02, 'lowpass'); },
     sw: function () { tone(520, 520, 0.05, 'square', 0.08); tone(780, 1040, 0.12, 'triangle', 0.14, 0.06); },
     flag: function () { [659, 784, 1047].forEach(function (f, i) { tone(f, null, 0.14, 'triangle', 0.18, i * 0.07); }); },
-    undo: function () { tone(600, 300, 0.2, 'triangle', 0.12); },
+    undo: function () { tone(360, 240, 0.2, 'triangle', 0.13); noise(0.1, 0.05, 700, 0, 'lowpass'); },
     room: function () { [784, 988, 1319].forEach(function (f, i) { tone(f, null, 0.12, 'triangle', 0.16, i * 0.06); }); },
     over: function () { tone(440, 220, 0.5, 'triangle', 0.22); noise(0.3, 0.1, 700); },
-    best: function () { [784, 988, 1175, 1568].forEach(function (f, i) { tone(f, null, 0.18, 'triangle', 0.16, i * 0.09); }); },
+    best: function () {   // ファンファーレ（約 1.3 秒）：上がる 4音 → 和音を のばす
+      [784, 988, 1175, 1568].forEach(function (f, i) { tone(f, null, 0.18, 'triangle', 0.16, i * 0.09); });
+      [784, 988, 1175].forEach(function (f) { tone(f, f * 1.004, 0.9, 'triangle', 0.07, 0.42); tone(f * 2, null, 0.7, 'sine', 0.025, 0.42); });
+      noise(0.5, 0.035, 6000, 0.42, 'highpass');
+    },
     clang: function () { tone(1400, 1250, 0.09, 'square', 0.07); tone(2100, 1900, 0.12, 'triangle', 0.08, 0.02); },
     hitofude: function () { [1047, 1319, 1568, 2093, 2637].forEach(function (f, i) { tone(f, f * 1.01, 0.16, 'triangle', 0.12, 0.25 + i * 0.07); }); noise(0.4, 0.05, 6000, 0.3, 'highpass'); },
     tap: function () { tone(880, 990, 0.05, 'sine', 0.08); },
@@ -87,7 +93,7 @@
       if (ts.fuwa) { tone(600, 1200, 0.16, 'sine', 0.12); tone(1200, 500, 0.12, 'triangle', 0.08, 0.14); }
       if (ts.kachi) { tone(1100, 220, 0.3, 'sawtooth', 0.07); noise(0.25, 0.06, 3000, 0, 'highpass'); }
     },
-    dSafe: function () { tone(660, 880, 0.08, 'sine', 0.08); },                      // よけた
+    dSafe: function () { tone(660, null, 0.07, 'sine', 0.08); tone(880, null, 0.1, 'sine', 0.08, 0.06); },                      // よけた
     dHurt: function (big) { tone(380, 150, 0.22, 'square', 0.1); noise(0.12, 0.14, 500); if (big) tone(120, 50, 0.3, 'sine', 0.25, 0.04); },
     dBoom: function () { noise(0.5, 0.32, 380, 0, 'lowpass'); tone(110, 36, 0.45, 'sine', 0.32); noise(0.18, 0.12, 1800, 0.02); },
     dSlam: function (big) { tone(big ? 95 : 120, 30, big ? 0.55 : 0.35, 'sine', 0.36); noise(big ? 0.5 : 0.3, 0.22, 240, 0, 'lowpass'); },
@@ -100,7 +106,7 @@
     dRest: function () { [523, 659, 784].forEach(function (f, i) { tone(f, null, 0.5, 'sine', 0.1, i * 0.12); }); },
     dChest: function () { [1047, 1319, 1568, 2093].forEach(function (f, i) { tone(f, null, 0.12, 'triangle', 0.13, i * 0.06); }); },
     dFloorIn: function (boss) { if (boss) { tone(110, 82, 0.6, 'sawtooth', 0.06); tone(55, 41, 0.7, 'sine', 0.25); } else { noise(0.25, 0.06, 900); tone(392, 523, 0.18, 'triangle', 0.1, 0.05); } },
-    dFloor: function () { [659, 784, 988, 1319].forEach(function (f, i) { tone(f, null, 0.16, 'triangle', 0.16, i * 0.08); }); },
+    dFloor: function () { [659, 784, 988, 1319].forEach(function (f, i) { tone(f, null, 0.16, 'triangle', 0.16, i * 0.08); }); [659, 784, 988].forEach(function (f) { tone(f, null, 0.7, 'triangle', 0.06, 0.34); }); },
     dOver: function () { [523, 440, 349, 262].forEach(function (f, i) { tone(f, f * 0.97, 0.26, 'triangle', 0.16, i * 0.18); }); tone(130, 65, 0.6, 'sine', 0.18, 0.72); }
   };
 })();
