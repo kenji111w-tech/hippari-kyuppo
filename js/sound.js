@@ -46,6 +46,7 @@
   function gap() { return ctx ? ctx.currentTime : false; }
   window.HippariSound = {
     unlock: unlock,
+    ctx: function () { return ensure(); },   // 音楽（kyu-music.js）も 同じ AudioContext を使う
     setMuted: function (m) { muted = !!m; },
     isMuted: function () { return muted; },
     state: function () { return ctx ? ctx.state : 'none'; },

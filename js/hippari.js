@@ -13,7 +13,7 @@
     set: function (k, v) { try { localStorage.setItem('hippari.' + k, JSON.stringify(v)); } catch (e) {} },
     del: function (k) { try { localStorage.removeItem('hippari.' + k); } catch (e) {} }
   };
-  var settings = Object.assign({ mute: false, tutDone: false }, store.get('settings', {}));
+  var settings = Object.assign({ mute: false, bgm: true, tutDone: false }, store.get('settings', {}));
   function saveSettings() { store.set('settings', settings); }
   function best() { return +store.get('best', 0) || 0; }
   function starsMap() { var m = store.get('stars', {}); return m && typeof m === 'object' ? m : {}; }
@@ -50,6 +50,7 @@
     if (name === 'title') { fitHero(); refreshTitle(); }
     if (name === 'select') renderSelect();
     if (name === 'dgn') renderGate();
+    bgmSync();
   }
 
   /* ---------- 音 ---------- */
@@ -59,11 +60,38 @@
     $('btn-sound').setAttribute('aria-pressed', String(!settings.mute));
     $('btn-sound2').textContent = settings.mute ? '消音' : '音';
     $('btn-sound2').classList.toggle('off', settings.mute);
+    bgmSync();
   }
   function toggleMute() { settings.mute = !settings.mute; saveSettings(); applyMute(); if (!settings.mute) SND.tap(); }
   $('btn-sound').onclick = toggleMute;
   $('btn-sound2').onclick = toggleMute;
-  applyMute();
+
+  /* ---------- 音楽（BGM）：ダンジョンの 探索の曲・ボス戦の曲（audio/*.m4a・オリジナル） ----------
+     門（ダンジョンの 入口）と ダンジョンの フロア＝探索の曲、ボスが 生きている フロア＝ボス戦の曲、ほかの 画面は 音楽なし。
+     「音 オフ」（ぜんぶ 消す）でも「BGM オフ」でも 鳴らない。たしかめ・ちからの 一覧を 開いている 間は 小さく */
+  var MUS = window.KyuMusic ? window.KyuMusic.create({
+    tracks: { dungeon: { url: 'audio/dungeon.m4a', len: 76.8 }, boss: { url: 'audio/boss.m4a', len: 67.692, intro: 6.154 } },
+    vol: 0.2, ctx: SND.ctx, preload: { dungeon: ['boss'] }
+  }) : null;
+  function bgmPick() {
+    if (cur === 'dgn') return 'dungeon';
+    if (cur !== 'play' || mode !== 'dungeon' || !sim || sim.over) return null;
+    return sim.kind === 'boss' && sim.boss && !sim.boss.dead && !sim.cleared ? 'boss' : 'dungeon';
+  }
+  function bgmSync() {
+    if (!MUS) return;
+    MUS.setEnabled(!settings.mute && settings.bgm !== false);
+    MUS.setTrack(bgmPick());
+    MUS.duck(!!(quitOpen || listOpen));
+  }
+  function applyBgm() {
+    var on = settings.bgm !== false;
+    $('btn-bgm').textContent = on ? 'BGM オン' : 'BGM オフ';
+    $('btn-bgm').setAttribute('aria-pressed', String(on));
+    bgmSync();
+  }
+  $('btn-bgm').onclick = function () { settings.bgm = settings.bgm === false; saveSettings(); applyBgm(); SND.tap(); };
+  applyMute(); applyBgm();
 
   /* ---------- タイトル ---------- */
   function refreshTitle() {
@@ -733,8 +761,9 @@
       : 'ここまでの ' + sim.rooms + 'へや で おわって タイトルに もどるよ';
     $('quit-modal').hidden = false;
     $('quit-no').focus();
+    bgmSync();
   }
-  function closeQuit() { quitOpen = false; $('quit-modal').hidden = true; last = 0; }
+  function closeQuit() { quitOpen = false; $('quit-modal').hidden = true; last = 0; bgmSync(); }
   function doRedo() {
     if (!sim || sim.over || mode === 'daily') return;
     clearTimeout(endTimer);
@@ -818,9 +847,9 @@
     s.picks.forEach(function (id) { var P = D.POWERS[id], l = s.lv(id); h += '<div class="row"><canvas data-k="' + id + '"></canvas><div><b>' + P.name + '</b><small>Lv' + l + (l >= P.max ? '（最大）' : '') + '</small><br>' + P.eff(l).replace(/<b>[^<]*→ /g, '<b>') + '</div></div>'; });
     $('pows-list').innerHTML = h || '<div class="none">まだ ない。へやを クリアすると えらべるよ</div>';
     [].forEach.call($('pows-list').querySelectorAll('canvas'), function (c) { powCanvas(c, c.getAttribute('data-k'), 44); });
-    $('pows-modal').hidden = false; $('pows-close').focus();
+    $('pows-modal').hidden = false; $('pows-close').focus(); bgmSync();
   }
-  function closePows() { listOpen = false; $('pows-modal').hidden = true; last = 0; }
+  function closePows() { listOpen = false; $('pows-modal').hidden = true; last = 0; bgmSync(); }
   $('dg-pows').onclick = function (e) { e.stopPropagation(); SND.tap(); openPows(); };
   $('pows-close').onclick = closePows;
   $('pows-modal').addEventListener('click', function (e) { if (e.target === this) closePows(); });
@@ -836,6 +865,7 @@
   /* フロアに 入った とき：ボスは 上から ドスン（1.8秒 打てない）・やすみ部屋は 2択・たからの へやは おしらせ */
   function enterFloor(first) {
     var s = sim, f = s.floor;
+    bgmSync();   // ボスの フロアは ボス戦の曲へ
     if (s.kind !== 'normal') { clearTimeout(warnTimer); $('warn').className = 'warn'; }
     if (s.kind === 'boss') {
       s.introT = D.INTRO_T;
@@ -956,7 +986,7 @@
     angry: function (e) { SND.undo(); showWarn(e.name + 'が おこった！ カウントが へる', 1500); },
     bigAttack: function () { SND.dRocks(); try { if (navigator.vibrate) navigator.vibrate([40, 30, 80]); } catch (e) {} },
     land: function () { SND.dSlam(true); try { if (navigator.vibrate) navigator.vibrate(80); } catch (e) {} },
-    bossDown: function (e) { SND.best(); setMood('joy', 2500); banner('たおした！', e.name, 'win', 1800); kyuSay('やったー！ ' + e.name + 'を たおした', { pos: 'top', ms: 1600 }); },
+    bossDown: function (e) { bgmSync(); SND.best(); setMood('joy', 2500); banner('たおした！', e.name, 'win', 1800); kyuSay('やったー！ ' + e.name + 'を たおした', { pos: 'top', ms: 1600 }); },
     allDown: function (f) { SND.room(); setMood('joy', 2000); showWarn('ぜんぶ たおした！', 1000, 'good'); var sd = sim.seed; if (f < D.FLOORS) setTimeout(function () { D.genFloor(sd, f + 1); }, 60); },   // つぎの へやを 先に 作っておく
     floorClear: function (f) {
       SND.dFloor();
@@ -1137,7 +1167,7 @@
 
   /* ---------- テスト用の入口 ---------- */
   window.__hip = {
-    sim: function () { return sim; }, screen: function () { return cur; }, start: start, finish: finish,
+    sim: function () { return sim; }, screen: function () { return cur; }, start: start, finish: finish, music: function () { return MUS ? MUS.info() : null; },
     stars: starsMap, totalStars: totalStars, unlocked: unlocked, result: function () { return lastResult; },
     jstDate: jstDate, dailySeed: dailySeed, best: best, makeCard: function () { return makeCard(); }, rankOf: rankOf,
     aim: function () { return aim; }, view: function () { return view.s; },
