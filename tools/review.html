@@ -1,0 +1,29 @@
+<!DOCTYPE html><meta charset="utf-8"><body style="margin:0;background:#2b2b2b">
+<canvas id="c"></canvas>
+<script>
+/* 点検用：?list=31,32,33&dir=../js（または ../shots/review/old）&cols=5&path=1 ステージを 並べ、おてほんの 1発の みちすじを 重ねる */
+var q = {}; location.search.slice(1).split('&').forEach(function (p) { var a = p.split('='); q[a[0]] = decodeURIComponent(a[1] || ''); });
+var dir = q.dir || '../js', files = ['art.js', 'sim.js', 'stages.js', 'stages2.js'], fi = 0;
+(function next() { if (fi >= files.length) return draw(); var s = document.createElement('script'); s.src = dir + '/' + files[fi++]; s.onload = next; document.body.appendChild(s); })();
+function draw() {
+  var S = HippariSim, T = HippariStages, list = (q.list || '31').split(',').map(Number), cols = +(q.cols || 5), sc = +(q.sc || 0.75), LH = 22;
+  var cv = document.getElementById('c'); cv.width = Math.min(cols, list.length) * (S.W * sc + 6); cv.height = Math.ceil(list.length / cols) * (S.H * sc + LH + 6);
+  var g = cv.getContext('2d');
+  list.forEach(function (no, i) {
+    var d = T.room(no - 1), s = new S.Sim({ seed: 1, stage: d });
+    var x = (i % cols) * (S.W * sc + 6), y = Math.floor(i / cols) * (S.H * sc + LH + 6);
+    g.setTransform(sc, 0, 0, sc, x, y + LH); s.render(g, {});
+    var info = '';
+    if (q.path !== '0' && d.solution) {
+      var c = new S.Sim({ seed: 1, stage: T.room(no - 1) }); c.probe = true; c.shoot(d.solution[0], d.solution[1]);
+      var n = 0, pts = [[c.k.x, c.k.y]], nb = 0, ob = c.bounce, done = -1; c.bounce = function () { var r = ob.apply(this, arguments); if (r > 0) nb++; return r; };
+      while ((c.k.moving || c.k.fall) && n < 2400) { c.step(1 / 240); n++; pts.push([c.k.x, c.k.y]); if (done < 0 && c.goalDone()) { done = n; break; } }
+      g.lineWidth = 2.5; g.strokeStyle = 'rgba(255,90,40,0.85)'; g.setLineDash([7, 5]); g.beginPath(); pts.forEach(function (p, k) { if (k) g.lineTo(p[0], p[1]); else g.moveTo(p[0], p[1]); }); g.stroke(); g.setLineDash([]);
+      info = '  ' + nb + 'バウンド ' + (n / 240).toFixed(1) + '秒';
+    }
+    g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#fff'; g.font = '13px sans-serif';
+    g.fillText(no + ' ' + T.goalText(d.goal) + ' /' + d.limit + '発' + info, x + 4, y + 15);
+  });
+  document.title = 'ready';
+}
+</script>
