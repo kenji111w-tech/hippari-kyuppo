@@ -70,7 +70,7 @@ with sync_playwright() as p:
     ctx, pg, errs = open_page(b)
     redo = pg.evaluate('HippariStages.REDO')
     L = redo['list']
-    ok(redo['v'] >= 1 and 1 <= len(L) <= 30 and all(31 <= n <= 100 for n in L), '作り直した ステージは 31〜100 の %d こ' % len(L), redo)
+    ok(redo['v'] >= 1 and 10 <= len(L) <= 30 and all(31 <= n <= 100 for n in L), '作り直した ステージは 31〜100 の %d こ' % len(L), redo)
     ok(pg.evaluate('HippariSim.hashStr(JSON.stringify(HippariStages.list.slice(0,30)))') == 1146710434, 'ステージ 1〜30 は 前と まったく同じ')
     ok(pg.evaluate('HippariStages.COUNT') == 100 and pg.evaluate('[40,50,60,70,80,90,100].every(n=>/区切り|さいごの/.test(HippariStages.list[n-1].tip))'), '100 ステージ・区切り（40〜100）は そのまま 区切り')
     pg.evaluate(LAB)
