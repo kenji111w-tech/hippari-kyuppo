@@ -37,6 +37,10 @@
     <button class="btn small" id="btn-sound" aria-pressed="true">音 オン</button>
     <button class="btn small" id="btn-bgm" aria-pressed="true">BGM オン</button>
   </div>
+  <div class="vol-row" id="vol-row">
+    <label><span>BGM</span><input type="range" id="vol-bgm" min="0" max="100" step="10" value="100" aria-label="BGM の 音量"></label>
+    <label><span>効果音</span><input type="range" id="vol-se" min="0" max="100" step="10" value="100" aria-label="効果音の 音量"></label>
+  </div>
   <p class="kw-credit" aria-label="KYUPPO WORKS"><span class="kw-mark" id="kw-mark" aria-hidden="true"></span>KYUPPO WORKS</p>
 </section>
 
@@ -185,7 +189,8 @@
 </div>
 
 <script src="js/sound.js"></script>
-<script src="js/kyu-music.js"></script>
+<script src="js/kyu-fm.js"></script>
+<script src="js/fm-songs.js"></script>
 <script src="js/kyuppo-rig.js"></script>
 <script src="js/art.js"></script>
 <script src="js/sim.js"></script>

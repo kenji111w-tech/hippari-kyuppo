@@ -31,9 +31,7 @@ rig = (REPO / 'js' / 'kyuppo-rig.js').read_bytes()
 bible = pathlib.Path('/home/claude/brand/bible/kyuppo-rig.js')
 if bible.exists():
     ok(hashlib.sha1(rig).hexdigest() == hashlib.sha1(bible.read_bytes()).hexdigest(), 'js/kyuppo-rig.js は 設定書の リグと 同じ')
-for n in ('title', 'stage'):
-    sz = (REPO / 'audio' / (n + '.m4a')).stat().st_size
-    ok(sz < 480000, 'audio/%s.m4a は 小さい（%d KB）' % (n, sz // 1024), sz)
+ok(not (REPO / 'audio').exists() and (REPO / 'js' / 'fm-songs.js').exists(), '曲は FM 音源（js/fm-songs.js・くわしくは test_fm.py）')
 html = (REPO / 'index.html').read_text(encoding='utf-8')
 ok(html.index('js/kyuppo-rig.js') < html.index('js/art.js'), 'リグは art.js より 先に 読む')
 

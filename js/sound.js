@@ -1,15 +1,23 @@
 /* ひっぱりキュッポ：効果音（WebAudio で その場で作る。音のファイルなし）
    設定書 v1 の 4つの 家族：①UI＝短い サイン 1〜2音（tap・dCardSel）②よい＝上がる 2〜3音（star・target・sw・dKill・dSafe…）
-   ③こまる＝低い 1音＋ノイズ（fall・over・undo・dHurt）④大きな ほめ＝ファンファーレ 1〜2秒（best・dFloor・hitofude。鳴る 間 BGM は 小さく）。master 0.45 */
+   ③こまる＝低い 1音＋ノイズ（fall・over・undo・dHurt）④大きな ほめ＝ファンファーレ 1〜2秒（best・dFloor・hitofude。鳴る 間 BGM は 小さく）。master 0.45
+   音色は 矩形波（FM 音源の BGM と はっきり ちがう 音に。ノイズは そのまま）。音の 出口：効果音（master）と BGM（bgmBus）を 別の 音量で → リミッター → スピーカー */
 (function () {
   'use strict';
-  var ctx = null, master = null, muted = false;
+  var ctx = null, master = null, bgmBus = null, muted = false;
+  var SE_BASE = 0.45, VOL = { se: 1, bgm: 1 };   // 音量（0〜1。設定の つまみ）
 
   function ensure() {
     if (!ctx) {
       var AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return null;
-      try { ctx = new AC(); master = ctx.createGain(); master.gain.value = 0.45; master.connect(ctx.destination); } catch (e) { ctx = null; return null; }
+      try {
+        ctx = new AC();
+        var lim = window.KyuFM ? window.KyuFM.limiter(ctx) : null, out = lim ? lim.input : ctx.destination;
+        if (lim) lim.output.connect(ctx.destination);
+        master = ctx.createGain(); master.gain.value = SE_BASE * VOL.se; master.connect(out);
+        bgmBus = ctx.createGain(); bgmBus.gain.value = VOL.bgm; bgmBus.connect(out);
+      } catch (e) { ctx = null; return null; }
     }
     return ctx;
   }
@@ -21,8 +29,10 @@
   ['pointerdown', 'touchend', 'keydown'].forEach(function (ev) { window.addEventListener(ev, unlock, { capture: true, passive: true }); });
   document.addEventListener('visibilitychange', function () { if (!document.hidden && ctx && ctx.state !== 'running') { /* 次のタップで戻す */ } });
 
+  var SFX_SQ = { sine: 0.42, triangle: 0.5, sawtooth: 0.7, square: 1 };   // 矩形波に した ときの 大きさ合わせ
   function tone(freq, freq2, dur, type, vol, delay) {
     var c = ctx; if (!c || muted || c.state !== 'running') return;
+    vol = (vol || 0.3) * (SFX_SQ[type || 'sine'] || 1); type = 'square';
     var t0 = c.currentTime + (delay || 0);
     var o = c.createOscillator(), g = c.createGain();
     o.type = type || 'sine';
@@ -50,6 +60,14 @@
     unlock: unlock,
     ctx: function () { return ensure(); },   // 音楽（kyu-music.js）も 同じ AudioContext を使う
     setMuted: function (m) { muted = !!m; },
+    bgmDest: function () { ensure(); return bgmBus; },   // FM の BGM の つなぐ先
+    setVol: function (kind, v) {   // 音量（kind: 'se' | 'bgm'、0〜1）
+      if (kind !== 'se' && kind !== 'bgm') return;
+      VOL[kind] = Math.max(0, Math.min(1, +v || 0));
+      var node = kind === 'se' ? master : bgmBus, to = kind === 'se' ? SE_BASE * VOL.se : VOL.bgm;
+      if (node && ctx) { var t = ctx.currentTime; node.gain.cancelScheduledValues(t); node.gain.setValueAtTime(node.gain.value, t); node.gain.linearRampToValueAtTime(to, t + 0.08); }
+    },
+    vol: function () { return ctx ? { se: SE_BASE * VOL.se, bgm: VOL.bgm, node: { se: master.gain.value, bgm: bgmBus.gain.value } } : null; },   // 確かめ用：音量（ねらいの 値と ノードの 値）
     isMuted: function () { return muted; },
     state: function () { return ctx ? ctx.state : 'none'; },
     pull: function (p) { tone(300 + 500 * p, null, 0.03, 'sine', 0.04); },

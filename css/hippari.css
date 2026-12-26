@@ -378,6 +378,13 @@ button { font: inherit; color: inherit; cursor: pointer; }
 
 /* 音楽（BGM）の オンオフ：音・BGM・遊び方 の 3つを 1行に */
 #scr-title .sub-actions { grid-template-columns: repeat(3, 1fr); }
+/* BGM と 効果音の 音量（FM の BGM と いっしょに 追加）：ボタンの 下に 細い 1行。低い 画面は 上の 絵を その分 小さく */
+.vol-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: -2px; }
+#scr-title .hero { height: clamp(130px, calc(31vh - 34px), 266px); }
+.vol-row label { min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 30px; font: 800 13px/1 var(--kyu-font, inherit); color: #5A3E2B; white-space: nowrap; }
+.vol-row input[type=range] { flex: 1 1 auto; min-width: 0; height: 30px; margin: 0; accent-color: #F5C21B; }
+@media (max-height: 700px) { #scr-title .hero { height: clamp(80px, calc(24vh - 34px), 166px); } }
+@media (max-height: 600px) { #scr-title .hero { height: 46px; } }
 :root[data-kyu-theme] #scr-title .sub-actions .btn, #scr-title .sub-actions .btn { white-space: nowrap; letter-spacing: 0; padding-left: 4px; padding-right: 4px; }
 
 

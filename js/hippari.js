@@ -92,16 +92,26 @@
   $('btn-sound').onclick = toggleMute;
   $('btn-sound2').onclick = toggleMute;
 
-  /* ---------- 音楽（BGM）：ダンジョンの 探索の曲・ボス戦の曲（audio/*.m4a・オリジナル） ----------
+  /* ---------- 音楽（BGM）：FM 音源の オリジナル 4曲（js/fm-songs.js を js/kyu-fm.js で 書き出して 切れ目なく ループ） ----------
      門（ダンジョンの 入口）と ダンジョンの フロア＝探索の曲、ボスが 生きている フロア＝ボス戦の曲、ほかの 画面は 音楽なし。
      「音 オフ」（ぜんぶ 消す）でも「BGM オフ」でも 鳴らない。たしかめ・ちからの 一覧を 開いている 間は 小さく */
-  var MUS = window.KyuMusic ? window.KyuMusic.create({
-    tracks: { dungeon: { url: 'audio/dungeon.m4a', len: 76.8 }, boss: { url: 'audio/boss.m4a', len: 67.692, intro: 6.154, gain: 0.7 },
-              title: { url: 'audio/title.m4a', len: 60.952381 }, stage: { url: 'audio/stage.m4a', len: 60.0, gain: 0.85 } },
-    vol: 0.2, ctx: SND.ctx, preload: { dungeon: ['boss'], title: ['stage'] }
+  /* OfflineAudioContext で 1回だけ 書き出す（読みこみの あと 空いた 時間に。音は 最初の タップの あと）。画面が 変わると 前の 曲を 0.5 秒で 消してから 次の 曲。
+     タイトル・ステージえらび・結果＝「ぽよんと 発射台」（title）、ステージ・エンドレス・今日の1回＝「はねかえり 考えちゅう」（stage）、
+     ダンジョン＝「どんぐり 洞窟 たんけん」（dungeon）、ボスの フロア＝「でっかい やつが きた」（boss）。書き出せない ブラウザは 前と 同じく 音楽なし */
+  var MUS = window.KyuFM && window.KyuFM.supported && window.KYU_FM_SONGS ? window.KyuFM.create({
+    songs: window.KYU_FM_SONGS, vol: 0.22, ctx: SND.ctx, dest: SND.bgmDest,
+    prerender: ['title'], preload: { title: ['stage', 'dungeon'], dungeon: ['boss'], stage: ['title'] }
   }) : null;
-  /* 設定書 v1：タイトル・ステージえらび・結果＝「ぽーんと 午後の はねっこ」（title）、ステージ・エンドレス・今日の1回＝「はね返り ひらめき帳」（stage）。
-     ボスの曲は ほかより 大きかったので 0.7 倍（曲の RMS を そろえる） */
+  /* 音量（BGM・効果音。タイトルの つまみ・端末に 保存） */
+  function volOf(k) { var v = settings[k]; return typeof v === 'number' && isFinite(v) ? Math.max(0, Math.min(100, v)) : 100; }
+  ['bgm', 'se'].forEach(function (k) {
+    var el = $('vol-' + k), key = k + 'Vol';
+    SND.setVol(k, volOf(key) / 100);
+    if (!el) return;
+    el.value = volOf(key);
+    el.addEventListener('input', function () { settings[key] = Math.round(+el.value); saveSettings(); SND.setVol(k, settings[key] / 100); });
+    el.addEventListener('change', function () { if (k === 'se') SND.tap(); });
+  });
   function bgmPick() {
     if (cur === 'dgn') return 'dungeon';
     if (cur === 'title' || cur === 'select' || cur === 'result' || cur === 'dres') return 'title';
