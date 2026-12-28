@@ -3,6 +3,7 @@
 使い方: python3 tests/test_improve.py
 1. お題の帯：100 ステージ ぜんぶ・390 と 320 の はばで、お題の ことばが 切れて いない（「…」なし・はみ出し なし・重なり なし）
 2. キットの 遊び方（?tutorial=1）の あとは ステージが すぐ はじまる。ダンジョンの 遊び方は ダンジョンを はじめて ひらく とき だけ
+3. しかけ直しの 案（HippariStages.PROPOSAL：53・63・83）：1発で クリアでき、その 1発が かならず しかけを 使う。ほかの ステージと ★の 記録は そのまま
 写真: shots/improve/test-goal-<はば>-<番号>.png"""
 import functools, http.server, os, pathlib, socketserver, sys, threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -190,6 +191,70 @@ with sync_playwright() as p:
     pg.click('#btn-stage'); pg.wait_for_timeout(200)
     for i in range(3): pg.click('#tut-next'); pg.wait_for_timeout(200)
     ok(pg.evaluate('__hip.screen()') == 'select', 'はじめての「ステージ」ボタンは 前の まま（遊び方 → ステージえらび）', pg.evaluate('__hip.screen()'))
+    ctx.close()
+
+    print('— 3. しかけ直しの 案（1発の 道が しかけを 使う）')
+    NEED = {53: ['fan', 'brk'], 63: ['mover'], 83: ['pad']}          # その ステージの 1発が かならず 使う しかけ
+    GOAL = {53: {'stars': 1, 'flag': 1}, 63: {'stars': 1, 'flag': 1}, 83: {'stars': 1, 'flag': 1}}   # お題の 種類は 前と 同じ
+    KINDS = {53: ['breaks', 'fans'], 63: ['gates', 'holes', 'movers'], 83: ['holes', 'pads']}        # しかけの 種類も 前と 同じ
+    ALLSTARS = "localStorage.setItem('hippari.stars', JSON.stringify(Object.fromEntries(Array.from({length:100},(_,i)=>[String(i+1),1+(i%3)])))); localStorage.setItem('hippari.stagesRev','1');"
+    ctx, pg, errs = open_page(b, init=seed('{mute:true,tutDone:true,dgTutDone:true}', ALLSTARS))
+    L = pg.evaluate('HippariStages.PROPOSAL.list')
+    ok(L == [53, 63, 83], 'しかけ直しの 案は 53・63・83 の 3つ', L)
+    ok(pg.evaluate('HippariStages.REDO') == {'v': 1, 'list': [32, 38, 52, 55, 58, 62, 71, 74, 82, 85, 88, 92, 95, 96, 98]}, '★の とり直し（REDO）の 番号は 前の まま（案の ステージは ★を 消さない）')
+    st = pg.evaluate("JSON.parse(localStorage.getItem('hippari.stars'))")
+    ok(len(st) == 100 and all(st[str(n)] == 1 + ((n - 1) % 3) for n in range(1, 101)) and pg.evaluate("localStorage.getItem('hippari.stars.old2')") is None, '★の 記録は 1つも 変わらない（100 ステージ ぶん）')
+    ok(pg.evaluate('HippariSim.hashStr(JSON.stringify(HippariStages.list.slice(0,30)))') == 1146710434, 'ステージ 1〜30 は 前と まったく同じ')
+    ok(pg.evaluate('HippariSim.hashStr(JSON.stringify(HippariStages.list.slice(65).filter((_,i)=>66+i!==83)))') == 3177588972, 'ステージ 66〜100（83 の ほか）は 前と まったく同じ')
+    pg.evaluate(r"""window.__rg = (function(){ const S=HippariSim, T=HippariStages, PB=S.Sim.prototype.bounce, A=i=>i/720*2*Math.PI;
+      function base(d){ const s=new S.Sim({seed:1, stage:d}); s.probe=true; s.ev={}; s._nb=0; s._mv=0; s.bounce=function(h,e,a,b){ const r=PB.call(this,h,e,a,b); if(r>0){ this._nb++; if(a!==undefined) this._mv++; } return r; }; return s; }
+      function shot(b, ang, pow, maxNb){ const c=b.clone(); c.probe=true; const u={pad:0,brk:0,fan:0,mover:0}; let fell=false;
+        c.ev={pad(){u.pad++;}, brk(){u.brk++;}, fall(){fell=true;}}; c.shoot(ang,pow);
+        let n=0; const k=c.k; while((k.moving||k.fall)&&n<2400){ c.step(1/240); n++; if(fell||k.fall) return null;
+          for(let i=0;i<c.fans.length;i++) if(S.inFan(c.fans[i],k.x,k.y)){ u.fan+=1/240; break; }
+          const nb=c._nb+u.pad-c.targetsHit; if(maxNb!=null && nb>maxNb) return null;
+          if(c.goalDone()){ u.mover=c._mv; u.nb=nb; return u; } } return null; }
+      const used=(u,need)=>need.every(k=>k==='pad'?u.pad>0:k==='brk'?u.brk>0:k==='mover'?u.mover>0:k==='fan'?u.fan>0.1:true);
+      return { check(no, need){ const d=T.room(no-1), sol=d.solution, b=base(d), r={no};
+        const s=new S.Sim({seed:1, stage:T.room(no-1)}); s.shoot(sol[0], sol[1]); let n=0; while(!s.over && n<240*12){ s.step(1/240); n++; }
+        r.clear = s.over==='clear' && s.totalShots===1;
+        const su=shot(b, sol[0], sol[1]); r.solUse = !!su && used(su, need); r.nb = su?su.nb:-1;
+        // ぜんぶの マス（720×20）
+        const cells=[], set={}; let straight=0;
+        for(let i=0;i<720;i++) for(let j=1;j<=20;j++){ const u=shot(b, A(i), j/20); if(u){ const c={i,j,ok:used(u,need),nb:u.nb}; cells.push(c); set[i+','+j]=c; if(u.nb<=1) straight++; } }
+        r.hits=cells.length; r.straight=straight; r.useAll=Math.round(cells.filter(c=>c.ok).length/Math.max(1,cells.length)*100);
+        // となり合う かたまり（ねらえる まど＝8マス以上）
+        const seen={}, comps=[];
+        cells.forEach(c0=>{ const k0=c0.i+','+c0.j; if(seen[k0]) return; seen[k0]=1; const q=[c0], comp=[]; while(q.length){ const c=q.pop(); comp.push(c);
+          for(let di=-1;di<=1;di++) for(let dj=-1;dj<=1;dj++){ const key=((c.i+di+720)%720)+','+(c.j+dj); if(set[key]&&!seen[key]){ seen[key]=1; q.push(set[key]); } } } comps.push(comp); });
+        comps.sort((a,b)=>b.length-a.length);
+        r.wins=comps.filter(c=>c.length>=8).map(c=>[c.length, Math.round(c.filter(x=>x.ok).length/c.length*100)]);
+        const i0=Math.round(sol[0]/(2*Math.PI)*720)%720, j0=Math.round(sol[1]*20), mine=comps.find(c=>c.some(x=>x.i===i0&&x.j===j0)) || [];
+        r.win=mine.length;
+        // まどの 中（マスの あいだも）
+        const R=S.rng(2026); let okc=0; if(mine.length) for(let k=0;k<200;k++){ const c=mine[Math.floor(R()*mine.length)]; const u=shot(b, (c.i+R()-0.5)/720*2*Math.PI, Math.min(1,(c.j+R()-0.5)/20)); if(u&&used(u,need)) okc++; }
+        r.inwin=Math.round(okc/2);
+        // しかけ（ぽよん台・あな・うごく箱・かぜ・われる箱）を ぬいた へや：同じ 1発で そろう わりあい
+        const bare=T.room(no-1); delete bare.pads; delete bare.holes; delete bare.movers; delete bare.fans; delete bare.breaks; const bb=base(bare);
+        r.bare=Math.round(mine.filter(c=>shot(bb, A(c.i), c.j/20)).length/Math.max(1,mine.length)*100);
+        r.goal=d.goal; r.limit=d.limit; r.kinds=['pads','breaks','holes','gates','movers','fans'].filter(k=>(d[k]||[]).length).sort();
+        return r; } }; })();""")
+    for no in L:
+        r = pg.evaluate('([n, need]) => __rg.check(n, need)', [no, NEED[no]])
+        ok(r['clear'] and r['solUse'], 'ステージ%d：おてほんの 1発で クリア・その 1発は しかけ（%s）を 使う' % (no, '・'.join(NEED[no])), r)
+        ok(r['win'] >= 8 and r['inwin'] >= 55, 'ステージ%d：まど %d マス・まどの中 %d%%（8マス以上・55%% 以上）' % (no, r['win'], r['inwin']), r)
+        ok(r['wins'] and all(w[1] >= 90 for w in r['wins']), 'ステージ%d：ねらえる まど（8マス以上）は どれも しかけを 使う %s' % (no, r['wins']), r)
+        ok(r['bare'] <= 10, 'ステージ%d：しかけを ぬいた へやでは 同じ 1発で そろわない（そろう わりあい %d%%）' % (no, r['bare']), r)
+        ok(r['straight'] == 0 and r['nb'] >= 3, 'ステージ%d：まっすぐ（はね返り 0〜1回）で そろう 1発は 0・おてほんは %d回 はね返る' % (no, r['nb']), r)
+        ok(r['goal'] == GOAL[no] and r['kinds'] == sorted(KINDS[no]) and 2 <= r['limit'] <= 8, 'ステージ%d：お題と しかけの 種類は 前と 同じ・打てる数 %d' % (no, r['limit']), r)
+        print('      1発マス %d・しかけを 使う わりあい %d%%' % (r['hits'], r['useAll']))
+    # ほんとうの 画面で おてほんの 1発 → クリア・★3
+    pg.evaluate('__hip.start("stage", 63)'); pg.wait_for_timeout(300)
+    pg.wait_for_function('__hip.sim().canShoot()', timeout=5000)
+    pg.evaluate('(a)=>{__hip.sim().shoot(a[0], a[1]);}', pg.evaluate('HippariStages.list[62].solution'))
+    pg.wait_for_function('__hip.screen()==="result"', timeout=20000); pg.wait_for_timeout(200)
+    ok(pg.evaluate('__hip.result().why') == 'clear' and pg.evaluate("JSON.parse(localStorage.getItem('hippari.stars'))['63']") == 3, 'ステージ63 を 画面で 1発クリア → ★3')
+    ok(not errs, 'しかけ直しの 案 エラー 0', errs)
     ctx.close()
     b.close()
 

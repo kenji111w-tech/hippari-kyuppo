@@ -98,6 +98,7 @@ function attempt(F, rand) {
     if (kind === 'sw') { hi = Math.min(hi, tGate - 0.08); if (F.swMinLeg) lo = Math.max(lo, tr.legT[Math.min(tr.legT.length - 1, F.swMinLeg)] + 0.03); }
     if (k >= K - zoneN) lo = Math.max(lo, tZone + 0.02);
     if (k === K - 1) lo = Math.max(lo, tMin + 0.03, tNeed + 0.05, tGate != null ? tGate + 0.05 : 0);
+    if (k === K - 1 && F.lastAfterNeed) hi = Math.min(hi, tNeed + F.lastAfterNeed);   // さいごの 1つは しかけの すぐ あと（ぽよん台は ずれを 広げるので 近くに）
     if (hi <= lo) return fail('span');
     var t0 = lo + (hi - lo) * rand() * (rem === 1 ? Math.min(1, 0.8) : Math.min(1, 1.6 / rem)), got = null;
     for (var off = 0; off <= 0.5 && !got; off += 1 / 60) {

@@ -40,3 +40,15 @@
 - **曲（FM 音源・いま）**：m4a を やめて FM 音源の 新曲 4つ（`js/fm-songs.js`・エンジン `js/kyu-fm.js`＝KYUPPO WORKS 共通）。title「ぽよんと 発射台」A 144・66.7 秒／stage「はねかえり 考えちゅう」B♭ 112・68.6 秒／dungeon「どんぐり 洞窟 たんけん」Gm 120・72 秒／boss「でっかい やつが きた」F♯m 156・67.7 秒。大きさは どれも 0.22。効果音は 矩形波。タイトルに BGM・効果音の 音量の つまみ（hippari.settings の bgmVol・seVol）。確かめ `tests/test_fm.py`、見本 `python3 tools/fm/render_preview.py`。
 - **効果音**（`js/sound.js`）：master 0.45・fall／undo を「低い 1音＋ノイズ」に・best を 1.3 秒の ファンファーレに・dSafe を 上がる 2音に・dFloor に のばす 和音。
 - 写真：`python3 tools/polish/shots.py before after`（before は `git archive ef4d7b3 | tar -x -C /home/claude/polish_srv_hippari/before`）→ `shots/polish/`（コミット しない）。
+
+# 改善 2612（ブランチ improve-2612・main へは 持ち主の 承認の あと）2026-12-28
+- **遊び方の あと**：キットから 出た 遊び方（?tutorial=1・`KyuppoBrand.onTutorial`＝`tutorialFromKit`）は おわると `start('stage')`（つぎの ステージ・はじめての 人は 1）。前は `openTutorial('dgn')` で ダンジョンの 入口へ 行って いた。ダンジョンの 遊び方は 前から ある しくみ（`settings.dgTutDone`・ダンジョン／今日のダンジョンを はじめて ひらく とき）の まま。
+- **お題の帯**：`STG.goalParts(goal)`＝切っては いけない かたまり。`setGoalText`→`fitGoal`（js/hippari.js）が 1行に 入らない ときだけ `#goalbar.two`（2行）を つけ、高さが 変わったら `fit()`。「…」は 使わない。はじめの「お題：…」（`.warn.info`）は 空白で 折り返す。
+- **確かめ**：`tests/test_improve.py`（1＝お題の帯 100 ステージ × 390・320、2＝遊び方の 流れ、3＝しかけ直しの 案）。前の コード（19fff04）で 走らせると 1 と 2 が NG に なる ことを 確かめた。
+- **しかけ直しの 案（承認まち）**：53・63・83（`T.PROPOSAL.list`）。道具 `node tools/improve/regimmick.js 番号 たね 秒`（`OUT=1` で `tools/out/番号.json`）→ `node tools/design.js build` → `node tools/audit.js 番号 番号` → `node tools/audit-report.js`。わくは `tools/frames2.js` の さいご（`lastAfterNeed`＝さいごの 1つを しかけの すぐ あとに 置く、を `tools/redo.js` に 足した）。前の データは `tools/out/NN.json` の `before`。
+  - **★は とり直しに して いない**（`T.REDO` は v1 の まま）。承認の ときに「とり直しに する」なら NOTES の 上の 手順どおり `v: 2`・list は 53・63・83 だけ。
+  - **承認されなかったら**：`git checkout 19fff04 -- tools/out/53.json tools/out/63.json tools/out/83.json tools/audit/53.json tools/audit/63.json tools/audit/83.json` → `node tools/design.js build` → `node tools/audit-report.js` → `tests/test_hippari.py` の ハッシュを 1250851001 と もとの 番号に もどし、`tests/test_improve.py` の 3 を 外す。
+  - わかった こと：かぜ（へや いっぱいの 川）と 横に すべる 広い うごく箱は 候補が すぐ 出る（1〜2分）。ぽよん台は 丸くて ずれを 広げる ので 候補が 少ない（49 は 3回 さがして 0〜1、83 は ぽよん台を 半径 20 に して さいごの 旗を すぐ 先に 置いて やっと 1つ）。われる箱だけの ステージは「ぬいても 同じ 道」に なりやすい（わると 速さが 7割に なる だけ）。
+- **確認版**：`python3 tools/improve/make_preview.py` → `/home/claude/hippari-preview`（キットの 読みこみを 外す・確認版メニュー・ぜんぶの ステージを えらべる）。`python3 tools/improve/check_preview.py` で 外への 読みこみ なし・エラー 0・保存が 使えなくても 動く ことを 見る。claude.ai の 非公開ページ（アーティファクト）に 出す。
+- 写真：`python3 tools/improve/shots.py <フォルダ> before|after [番号…]`・`python3 tools/improve/review_shots.py <前の フォルダ> 53,63,83` → `shots/improve/`（コミット しない）。
+- 一覧（ポータル）の 紹介文：`kenji111w-tech.github.io` の ブランチ `improve-2612`（catalog.json・catalog.js。main へは まだ）。

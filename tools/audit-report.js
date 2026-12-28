@@ -24,8 +24,8 @@ function row(n, o) {
   return '| ' + n + ' | ' + goalS(o.goal) + ' | ' + o.limit + ' | ' + o.hits + ' | ' + o.win + ' | ' + Math.round(o.robust * 100) + '% | ' + o.winNb + ' | ' + o.winT + ' | ' + o.straightWin + ' | ' + Math.round(o.bareSame * 100) + '% | ' + (use || '–') + ' | ' + flags(o).join('・') + ' |';
 }
 var HEAD = '| № | お題 | 打数 | 1発マス | まど | まど内 | はね返り | 秒 | まっすぐ窓 | しかけ抜きでも | しかけ使用% | 気になる点 |\n|---|---|---|---|---|---|---|---|---|---|---|---|\n';
-var B = [], N = [], redo = [];
-for (var n = 1; n <= 100; n++) { B[n] = rd(path.join(A, 'before', n + '.json')); N[n] = rd(path.join(A, n + '.json')); var o = rd(path.join(O, n + '.json')); if (o && o.fable) redo.push(n); }
+var B = [], N = [], redo = [], prop = [];
+for (var n = 1; n <= 100; n++) { B[n] = rd(path.join(A, 'before', n + '.json')); N[n] = rd(path.join(A, n + '.json')); var o = rd(path.join(O, n + '.json')); if (o && o.fable) redo.push(n); if (o && o.regimmick) prop.push(n); }
 var md = [];
 md.push('# ステージの 点検（Fable の 見直し）\n');
 md.push('ステージ 1〜100 を `tools/audit.js`（`tools/lab.js`）で 測った 記録と、作り直した ステージの 一覧。\n');
@@ -67,7 +67,25 @@ redo.forEach(function (n) {
 md.push('');
 md.push('## 見直し後の 表（作り直した ステージ）\n');
 md.push(HEAD + redo.map(function (n) { return row(n, N[n]); }).join('\n') + '\n');
-var left = []; for (n = 31; n <= 100; n++) if (redo.indexOf(n) < 0 && B[n]) { var f = flags(B[n]); if (f.length) left.push(n + '（' + f.join('・') + '）'); }
+if (prop.length) {
+  var useS = function (o) { return Object.keys(o.use || {}).map(function (k) { return KN[k] + Math.round(o.use[k] * 100); }).join(' ') || '–'; };
+  md.push('## しかけ直しの 案（改善 2612・持ち主の 承認まち・' + prop.length + '）\n');
+  md.push('「しかけ無関係」（しかけを ぬいても 同じ 1発で そろう）だった ステージを、**1発の 道が かならず しかけを 使う** ように 置き直した 案。まず ' + prop.join('・') + ' の ' + prop.length + 'つ だけ。');
+  md.push('作り方（`tools/improve/regimmick.js`＋`tools/frames2.js`）：`tools/redo.js` の 条件に くわえて「ねらえる まど（となり合う 8マス以上）は **どれも** しかけを 使う（90% 以上）」「えらんだ まどは しかけを ぬいた へやでは そろわない（10% 以下）」を みたす ものだけ 採用。');
+  md.push('番号・お題の 種類・しかけの 種類は そのまま。**★の 記録は さわらない**（`T.REDO` に 入れて いない＝とり直しに しない）。確かめは `tests/test_improve.py` の 3。\n');
+  md.push('| № | 前（まど／しかけ抜きでも／しかけ使用%） | 後（まど／まど内／はね返り／秒／しかけ抜きでも／しかけ使用%） | 打数 前→後 | どう 変えたか |\n|---|---|---|---|---|');
+  prop.forEach(function (n) {
+    var b = B[n], a = N[n], o = rd(path.join(O, n + '.json'));
+    md.push('| ' + n + ' | ' + b.win + '／' + Math.round(b.bareSame * 100) + '%／' + useS(b) + ' | ' + a.win + '／' + Math.round(a.robust * 100) + '%／' + a.winNb + '／' + a.winT + '／' + Math.round(a.bareSame * 100) + '%／' + useS(a) + ' | ' + b.limit + '→' + o.limit + ' | ' + (notes[n] || '') + ' |');
+  });
+  md.push('');
+  md.push(HEAD + prop.map(function (n) { return row(n, N[n]); }).join('\n') + '\n');
+  md.push('**承認されたら つづけて 直せる ステージ**（しかけ無関係の のこり）：');
+  md.push('- かぜ・うごく箱（道が はっきり 変わるので 直しやすい）：60・65・70・90（60・70・90 は 区切り）、作り直し ずみで まだ 無関係の 88。');
+  md.push('- ぽよん台（丸いので ずれが 広がり、まどは 細めに なる）：40・46・49・56・72、作り直し ずみの 74。');
+  md.push('- われる箱だけ（わって 通る だけでは「ぬいても 同じ 道」に なる。箱の むこうで 速さが 7割に なる ことを 使う 置き方を 考える 必要あり）：44・78、作り直し ずみの 32・58・85・92・95。\n');
+}
+var left = []; for (n = 31; n <= 100; n++) if (redo.indexOf(n) < 0 && prop.indexOf(n) < 0 && B[n]) { var f = flags(B[n]); if (f.length) left.push(n + '（' + f.join('・') + '）'); }
 md.push('## まだ 手を 入れて いない 気になる ステージ\n');
 md.push(left.join('、') + '\n');
 md.push('「まど細い」は きじゅん（8マス以上・60% 以上）は みたして いる。「しかけ無関係」は 1発の 道だけの 話で、何発か 使う 遊び方では しかけ（とくに あな）は きいて いる。');
