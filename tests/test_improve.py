@@ -3,7 +3,7 @@
 使い方: python3 tests/test_improve.py
 1. お題の帯：100 ステージ ぜんぶ・390 と 320 の はばで、お題の ことばが 切れて いない（「…」なし・はみ出し なし・重なり なし）
 2. キットの 遊び方（?tutorial=1）の あとは ステージが すぐ はじまる。ダンジョンの 遊び方は ダンジョンを はじめて ひらく とき だけ
-3. しかけ直しの 案（HippariStages.PROPOSAL：53・63・83）：1発で クリアでき、その 1発が かならず しかけを 使う。ほかの ステージと ★の 記録は そのまま
+3. しかけ直し（HippariStages.PROPOSAL：53・60・63・65・70・83・88・90）：1発で クリアでき、その 1発が かならず しかけを 使う。ほかの ステージと ★の 記録は そのまま
 写真: shots/improve/test-goal-<はば>-<番号>.png"""
 import functools, http.server, os, pathlib, socketserver, sys, threading
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -194,18 +194,20 @@ with sync_playwright() as p:
     ctx.close()
 
     print('— 3. しかけ直しの 案（1発の 道が しかけを 使う）')
-    NEED = {53: ['fan', 'brk'], 63: ['mover'], 83: ['pad']}          # その ステージの 1発が かならず 使う しかけ
-    GOAL = {53: {'stars': 1, 'flag': 1}, 63: {'stars': 1, 'flag': 1}, 83: {'stars': 1, 'flag': 1}}   # お題の 種類は 前と 同じ
-    KINDS = {53: ['breaks', 'fans'], 63: ['gates', 'holes', 'movers'], 83: ['holes', 'pads']}        # しかけの 種類も 前と 同じ
+    ALLG, SF, TF = {'stars': 1, 'targets': 1, 'flag': 1}, {'stars': 1, 'flag': 1}, {'targets': 1, 'flag': 1}
+    NEED = {53: ['fan', 'brk'], 60: ['mover'], 63: ['mover'], 65: ['fan'], 70: ['mover'], 83: ['pad'], 88: ['mover'], 90: ['mover']}   # その ステージの 1発が かならず 使う しかけ
+    GOAL = {53: SF, 60: ALLG, 63: SF, 65: ALLG, 70: ALLG, 83: SF, 88: TF, 90: ALLG}   # お題の 種類は 前と 同じ
+    KINDS = {53: ['breaks', 'fans'], 60: ['gates', 'holes', 'movers', 'pads'], 63: ['gates', 'holes', 'movers'], 65: ['breaks', 'fans', 'gates', 'holes'], 70: ['breaks', 'gates', 'movers', 'pads'],
+             83: ['holes', 'pads'], 88: ['gates', 'holes', 'movers'], 90: ['breaks', 'gates', 'holes', 'movers', 'pads']}   # しかけの 種類も 前と 同じ
     ALLSTARS = "localStorage.setItem('hippari.stars', JSON.stringify(Object.fromEntries(Array.from({length:100},(_,i)=>[String(i+1),1+(i%3)])))); localStorage.setItem('hippari.stagesRev','1');"
     ctx, pg, errs = open_page(b, init=seed('{mute:true,tutDone:true,dgTutDone:true}', ALLSTARS))
     L = pg.evaluate('HippariStages.PROPOSAL.list')
-    ok(L == [53, 63, 83], 'しかけ直しの 案は 53・63・83 の 3つ', L)
+    ok(L == [53, 60, 63, 65, 70, 83, 88, 90], 'しかけ直しは 53・60・63・65・70・83・88・90 の 8つ', L)
     ok(pg.evaluate('HippariStages.REDO') == {'v': 1, 'list': [32, 38, 52, 55, 58, 62, 71, 74, 82, 85, 88, 92, 95, 96, 98]}, '★の とり直し（REDO）の 番号は 前の まま（案の ステージは ★を 消さない）')
     st = pg.evaluate("JSON.parse(localStorage.getItem('hippari.stars'))")
     ok(len(st) == 100 and all(st[str(n)] == 1 + ((n - 1) % 3) for n in range(1, 101)) and pg.evaluate("localStorage.getItem('hippari.stars.old2')") is None, '★の 記録は 1つも 変わらない（100 ステージ ぶん）')
     ok(pg.evaluate('HippariSim.hashStr(JSON.stringify(HippariStages.list.slice(0,30)))') == 1146710434, 'ステージ 1〜30 は 前と まったく同じ')
-    ok(pg.evaluate('HippariSim.hashStr(JSON.stringify(HippariStages.list.slice(65).filter((_,i)=>66+i!==83)))') == 3177588972, 'ステージ 66〜100（83 の ほか）は 前と まったく同じ')
+    ok(pg.evaluate('HippariSim.hashStr(JSON.stringify(HippariStages.list.slice(65).filter((_,i)=>[70,83,88,90].indexOf(66+i)<0)))') == 2531792680, 'ステージ 66〜100（70・83・88・90 の ほか）は 前と まったく同じ')
     pg.evaluate(r"""window.__rg = (function(){ const S=HippariSim, T=HippariStages, PB=S.Sim.prototype.bounce, A=i=>i/720*2*Math.PI;
       function base(d){ const s=new S.Sim({seed:1, stage:d}); s.probe=true; s.ev={}; s._nb=0; s._mv=0; s.bounce=function(h,e,a,b){ const r=PB.call(this,h,e,a,b); if(r>0){ this._nb++; if(a!==undefined) this._mv++; } return r; }; return s; }
       function shot(b, ang, pow, maxNb){ const c=b.clone(); c.probe=true; const u={pad:0,brk:0,fan:0,mover:0}; let fell=false;

@@ -309,7 +309,7 @@ function build() {
     keys.forEach(function (k) { if (d[k] != null && !(Array.isArray(d[k]) && !d[k].length)) parts.push(k + ': ' + JSON.stringify(d[k]).replace(/,/g, ', ')); });
     parts.push('solution: ' + JSON.stringify(o.solution));
     var g = JSON.stringify(d.goal);
-    lines.push('    /* ' + n + (FR[n].cut ? '（区切り）' : '') + (o.fable ? '【作り直し】' + o.nb + '回 はね返る・' : '') + (o.regimmick ? '【しかけ直しの 案】' + o.nb + '回 はね返る・' : '') + ' 1発クリア ' + o.hits + 'マス・いちばん大きい まど ' + o.win + 'マス（向き ' + o.angW + '°） */ st(' + g + ', ' + d.limit + ', { ' + parts.join(', ') + ' }' + (o.tip ? ', ' + JSON.stringify(o.tip) : '') + ')');
+    lines.push('    /* ' + n + (FR[n].cut ? '（区切り）' : '') + (o.fable ? '【作り直し】' + o.nb + '回 はね返る・' : '') + (o.regimmick ? '【しかけ直し】' + o.nb + '回 はね返る・' : '') + ' 1発クリア ' + o.hits + 'マス・いちばん大きい まど ' + o.win + 'マス（向き ' + o.angW + '°） */ st(' + g + ', ' + d.limit + ', { ' + parts.join(', ') + ' }' + (o.tip ? ', ' + JSON.stringify(o.tip) : '') + ')');
   });
   var src = fs.readFileSync(path.join(root, 'js/stages2.js'), 'utf8');
   src = src.replace(/(\/\* GEN-START \*\/)[\s\S]*?(\n\s*\/\* GEN-END \*\/)/, function (m, a, b) { return a + '\n' + lines.join(',\n') + b; });

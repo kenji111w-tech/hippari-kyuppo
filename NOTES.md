@@ -41,11 +41,11 @@
 - **効果音**（`js/sound.js`）：master 0.45・fall／undo を「低い 1音＋ノイズ」に・best を 1.3 秒の ファンファーレに・dSafe を 上がる 2音に・dFloor に のばす 和音。
 - 写真：`python3 tools/polish/shots.py before after`（before は `git archive ef4d7b3 | tar -x -C /home/claude/polish_srv_hippari/before`）→ `shots/polish/`（コミット しない）。
 
-# 改善 2612（ブランチ improve-2612・main へは 持ち主の 承認の あと）2026-12-28
+# 改善 2612（持ち主 承認ずみ 2026-12-29：ぜんぶ 出す・★は そのまま・打てる数は 道具の まま・かぜと うごく箱だけ 直す）
 - **遊び方の あと**：キットから 出た 遊び方（?tutorial=1・`KyuppoBrand.onTutorial`＝`tutorialFromKit`）は おわると `start('stage')`（つぎの ステージ・はじめての 人は 1）。前は `openTutorial('dgn')` で ダンジョンの 入口へ 行って いた。ダンジョンの 遊び方は 前から ある しくみ（`settings.dgTutDone`・ダンジョン／今日のダンジョンを はじめて ひらく とき）の まま。
 - **お題の帯**：`STG.goalParts(goal)`＝切っては いけない かたまり。`setGoalText`→`fitGoal`（js/hippari.js）が 1行に 入らない ときだけ `#goalbar.two`（2行）を つけ、高さが 変わったら `fit()`。「…」は 使わない。はじめの「お題：…」（`.warn.info`）は 空白で 折り返す。
 - **確かめ**：`tests/test_improve.py`（1＝お題の帯 100 ステージ × 390・320、2＝遊び方の 流れ、3＝しかけ直しの 案）。前の コード（19fff04）で 走らせると 1 と 2 が NG に なる ことを 確かめた。
-- **しかけ直しの 案（承認まち）**：53・63・83（`T.PROPOSAL.list`）。道具 `node tools/improve/regimmick.js 番号 たね 秒`（`OUT=1` で `tools/out/番号.json`）→ `node tools/design.js build` → `node tools/audit.js 番号 番号` → `node tools/audit-report.js`。わくは `tools/frames2.js` の さいご（`lastAfterNeed`＝さいごの 1つを しかけの すぐ あとに 置く、を `tools/redo.js` に 足した）。前の データは `tools/out/NN.json` の `before`。
+- **しかけ直し（8つ）**：53・63・83（さいしょの 案）＋ 60・65・70・88・90（承認の あと。かぜ・うごく箱）＝`T.PROPOSAL.list`。90 は ★ 3→2・65 は ★ 3→2 と あな 2→1・63 は ★ 4→3。88 は `T.REDO` にも 入った まま（`tools/out/88.json` の `fable` を のこす）。ぽよん台（40・46・49・56・72・74）と われる箱だけ（44・78 ほか）は 手を 入れない と 決まった。道具 `node tools/improve/regimmick.js 番号 たね 秒`（`OUT=1` で `tools/out/番号.json`）→ `node tools/design.js build` → `node tools/audit.js 番号 番号` → `node tools/audit-report.js`。わくは `tools/frames2.js` の さいご（`lastAfterNeed`＝さいごの 1つを しかけの すぐ あとに 置く、を `tools/redo.js` に 足した）。前の データは `tools/out/NN.json` の `before`。
   - **★は とり直しに して いない**（`T.REDO` は v1 の まま）。承認の ときに「とり直しに する」なら NOTES の 上の 手順どおり `v: 2`・list は 53・63・83 だけ。
   - **承認されなかったら**：`git checkout 19fff04 -- tools/out/53.json tools/out/63.json tools/out/83.json tools/audit/53.json tools/audit/63.json tools/audit/83.json` → `node tools/design.js build` → `node tools/audit-report.js` → `tests/test_hippari.py` の ハッシュを 1250851001 と もとの 番号に もどし、`tests/test_improve.py` の 3 を 外す。
   - わかった こと：かぜ（へや いっぱいの 川）と 横に すべる 広い うごく箱は 候補が すぐ 出る（1〜2分）。ぽよん台は 丸くて ずれを 広げる ので 候補が 少ない（49 は 3回 さがして 0〜1、83 は ぽよん台を 半径 20 に して さいごの 旗を すぐ 先に 置いて やっと 1つ）。われる箱だけの ステージは「ぬいても 同じ 道」に なりやすい（わると 速さが 7割に なる だけ）。

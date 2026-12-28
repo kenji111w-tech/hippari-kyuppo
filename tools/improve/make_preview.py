@@ -8,7 +8,7 @@
 import pathlib, re, shutil, sys
 REPO = pathlib.Path(__file__).resolve().parent.parent.parent
 OUT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else '/home/claude/hippari-preview').resolve()
-PROPOSAL = [53, 63, 83]   # 作り直しの 案（要承認）
+PROPOSAL = [53, 60, 63, 65, 70, 83, 88, 90]   # 作り直しの 案（要承認）
 if OUT.exists(): shutil.rmtree(OUT)
 OUT.mkdir(parents=True)
 for d in ('css', 'js', 'icons', 'img'):
