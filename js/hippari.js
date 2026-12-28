@@ -316,6 +316,7 @@
     show('play');
     hudKey = '';
     updateHud(true);
+    fitGoal();
     if (mode === 'stage') {
       var sd = STG.list[stageNo - 1];
       showWarn('お題：' + STG.goalText(sd.goal), 1800, 'info');
@@ -387,7 +388,7 @@
     cv.width = Math.round(S.W * s * dpr); cv.height = Math.round(S.H * s * dpr);
     view.s = s; view.dpr = dpr;
   }
-  window.addEventListener('resize', function () { if (cur === 'play') fit(); if (cur === 'title') fitHero(); });
+  window.addEventListener('resize', function () { if (cur === 'play') { fitGoal(); fit(); } if (cur === 'title') fitHero(); });
 
   /* ---------- 操作（押す → うしろへ ずらす＝ゴム → はなす） ---------- */
   function world(e) { var r = cv.getBoundingClientRect(); return { x: (e.clientX - r.left) / view.s, y: (e.clientY - r.top) / view.s }; }
@@ -471,12 +472,34 @@
     $('score').textContent = sc;
     $('combo').textContent = sim.shotStars >= 2 ? sim.shotStars + 'コンボ' : '';
     $('goal-no').textContent = mode === 'stage' ? no : 'へや' + no;
-    $('goal-text').textContent = STG.goalText(sim.goal);
+    setGoalText(STG.goalParts(sim.goal));
     $('goal-prog').textContent = prog;
     $('goal-prog').classList.toggle('done', sim.goalDone());
     $('goal-left').textContent = left;
     $('goal-left').parentNode.classList.toggle('low', left <= 1);
   }
+  /* お題の帯：お題の ことばは 切らない（「…」に しない）。1行に 入らない ときは 帯を 2行に する（上＝お題・下＝進みと のこり）。
+     かたまり（「★を ぜんぶ」など）の 間でだけ 折り返す。帯の 高さが 変わったら へやの 大きさを 合わせ直す */
+  var goalKey = '';
+  function setGoalText(parts) {
+    var k = parts.join('|');
+    if (k === goalKey) return;
+    goalKey = k;
+    var el = $('goal-text'); el.textContent = '';
+    parts.forEach(function (p) { var i = document.createElement('i'); i.textContent = p; el.appendChild(i); el.appendChild(document.createTextNode(' ')); });
+    el.setAttribute('aria-label', parts.join(' '));
+    fitGoal();
+  }
+  function fitGoal() {
+    var bar = $('goalbar'), el = $('goal-text');
+    if (cur !== 'play' || bar.hidden || !bar.clientWidth) return;
+    var was = bar.classList.contains('two');
+    bar.classList.remove('two');
+    var two = el.scrollWidth > el.clientWidth + 0.5;
+    bar.classList.toggle('two', two);
+    if (two !== was) fit();
+  }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { fitGoal(); });
   var warnTimer = 0;
   function showWarn(text, ms, kind) {
     var w = $('warn'); w.textContent = text; w.className = 'warn on' + (kind ? ' ' + kind : '');
@@ -599,7 +622,7 @@
     saveSettings();
     var f = tutThen; tutThen = null;
     if (go && tutSet === TUT_DG && !f) return;
-    if (go) { if (f === 'dgnew') startDungeon(null); else if (f === 'select') show('select'); else if (f === 'dgn') show('dgn'); else if (f === 'dgdaily') startDungeon(null, true); else start(f || 'normal'); }
+    if (go) { if (f === 'dgnew') startDungeon(null); else if (f === 'select') show('select'); else if (f === 'dgn') show('dgn'); else if (f === 'stage') start('stage'); else if (f === 'dgdaily') startDungeon(null, true); else start(f || 'normal'); }
   }
   function renderTut() {
     var TUT = tutSet, s = TUT[tutStep];
@@ -1250,7 +1273,7 @@
   function tutorialFromKit() {
     if (cur === 'dgn' || (cur === 'play' && mode === 'dungeon')) { openTutorial(null, true); return; }   // ダンジョンの 画面では ダンジョンの 遊び方
     if (cur !== 'title') show('title');
-    openTutorial('dgn');
+    openTutorial('stage');   // おわったら つぎの ステージ（はじめての 人は ステージ 1）を すぐ はじめる。ダンジョンの 遊び方は ダンジョンを はじめて ひらく とき（btn-dungeon）
     kyuSay('まずは遊び方だよ。3つだけ！', { pos: 'top' });
   }
   K.onTutorial = tutorialFromKit;

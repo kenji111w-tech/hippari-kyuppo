@@ -80,6 +80,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
   transition: opacity .15s, transform .15s; white-space: nowrap; box-shadow: 0 3px 0 #b8392c;
 }
 .warn.on { opacity: 1; transform: translate(-50%, 0); }
+/* 長い お知らせ（お題 など）は 画面から はみ出さない：空白の 所でだけ 折り返す */
+.warn { max-width: calc(100% - 16px); width: max-content; box-sizing: border-box; }
+.warn.info { white-space: normal; word-break: keep-all; text-align: center; border-radius: 20px; line-height: 1.3; }
 .mode-tag { position: absolute; left: 10px; bottom: calc(8px + var(--sab)); font-size: 12px; font-weight: 800; color: #4A5672; pointer-events: none; }
 
 /* ---------- 結果 ---------- */
@@ -190,7 +193,15 @@ button { font: inherit; color: inherit; cursor: pointer; }
   font-weight: 800; font-size: 15px; white-space: nowrap;
 }
 .goalbar .g-no { background: var(--o-ink); color: #fff; border-radius: 8px; padding: 1px 7px; font-family: var(--kyu-num); font-size: 15px; }
-.goalbar .g-text { flex: 1; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.goalbar .g-text { flex: 1; overflow: hidden; min-width: 0; }
+.goalbar .g-text i { font-style: normal; display: inline-block; white-space: nowrap; }
+/* お題が 1行に 入らない とき（js の fitGoal が .two を つける）：2行に する。上＝お題（切らない）・下＝進みと のこり */
+.goalbar.two { display: grid; grid-template-columns: auto 1fr auto; grid-template-areas: "no text text" "no prog left"; column-gap: 8px; row-gap: 0; padding-top: 3px; padding-bottom: 3px; }
+.goalbar.two .g-no { grid-area: no; align-self: center; }
+.goalbar.two .g-text { grid-area: text; overflow: visible; white-space: normal; line-height: 1.25; }
+.goalbar.two .g-prog { grid-area: prog; line-height: 1.15; }
+.goalbar.two .g-left { grid-area: left; align-self: end; }
+@media (max-width: 359px) { .goalbar.two { padding-left: 8px; padding-right: 8px; column-gap: 6px; } .goalbar.two .g-text { font-size: 13px; } }
 .goalbar .g-prog { font-family: var(--kyu-num); font-size: 20px; }
 .goalbar .g-prog.done { color: #1E9E55; }
 .goalbar .g-left { font-size: 13px; color: #4A5672; }

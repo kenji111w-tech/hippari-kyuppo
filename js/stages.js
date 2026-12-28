@@ -49,16 +49,18 @@
     st(TF, 6, { pad: [60, 500], targets: [[320, 500], [320, 300], [40, 40]], flag: [300, 60], fans: [[12, 360, 336, 50, 2], [180, 12, 50, 300, 1]], breaks: [[230, 160, 118, 20]], holes: [[150, 230, 24], [300, 430, 18]], sw: [[100, 130, 0]], gates: [[12, 200, 120, 18, 0]] }),
     st(ST, 5, { pad: [180, 500], stars: [[40, 40], [320, 40], [40, 300], [320, 300], [180, 110], [180, 250]], holes: [[110, 180, 24], [250, 180, 24], [180, 380, 22], [70, 420, 18]], movers: [[150, 64, 60, 18, 80, 0, 2.2]], breaks: [[12, 360, 80, 20], [268, 360, 80, 20]], fans: [[12, 200, 336, 40, 0]], pads: [[290, 440, 14]] }, 'さいごの へや！ ぜんぶの しかけ')
   ];
-  function goalText(g) {
-    if (g.combo) return '1回で ★' + g.combo + 'つ以上を ぜんぶ';
+  /* お題の ことば。goalParts＝切っては いけない かたまり（お題の帯は かたまりの 間でだけ 折り返す）。goalText＝それを 空白で つないだ もの */
+  function goalParts(g) {
+    if (g.combo) return ['1回で ★' + g.combo + 'つ以上を', 'ぜんぶ'];
     var a = [];
     if (g.stars) a.push('★を ぜんぶ');
     if (g.targets) a.push('まとを ぜんぶ');
     if (g.flag) a.push(a.length ? 'そして 旗へ' : '旗に たどりつく');
-    return a.join(' ');
+    return a;
   }
+  function goalText(g) { return goalParts(g).join(' '); }
   /* ★：のこり ≥ max(1, 打てる数÷3) → 3、のこり ≥1 → 2、さいごの1発 → 1【仮決め】 */
   function stars(left, limit) { return left >= Math.max(1, Math.floor(limit / 3)) ? 3 : left >= 1 ? 2 : 1; }
   function room(i) { return JSON.parse(JSON.stringify(list[i])); }
-  window.HippariStages = { list: list, COUNT: list.length, goalText: goalText, stars: stars, room: room };
+  window.HippariStages = { list: list, COUNT: list.length, goalText: goalText, goalParts: goalParts, stars: stars, room: room };
 })();
